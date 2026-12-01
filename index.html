@@ -635,7 +635,7 @@
 <div id="app">
   <canvas id="viewport"></canvas>
 
-  <input type="file" id="cadFileInput" accept=".stl,.step,.stp" style="display:none;" />
+  <input type="file" id="cadFileInput" accept=".stl,.step,.stp,model/stl,application/step,application/sla,application/octet-stream" style="display:none;" />
 
   <div class="top-left-cluster">
     <div class="header-chip" id="toggleItemsBtn" title="Toggle Scene Items">
@@ -1610,7 +1610,6 @@
     state.camera.distance = clampCamDist(state.camera.distance + delta * 0.25);
   }, { passive: false });
 
-  // Import .STL (Binary & ASCII) and .STEP/.STP
   const cadFileInput = document.getElementById('cadFileInput');
   document.getElementById('importCadBtn').addEventListener('click', () => cadFileInput.click());
 
@@ -1623,11 +1622,11 @@
       if (84 + triCount * 50 === bytes.length && triCount > 0 && triCount < 500000) {
         let off = 84;
         for (let i = 0; i < triCount; i++) {
-          off += 12; // normal
+          off += 12;
           const v0 = { x: view.getFloat32(off, true), y: view.getFloat32(off + 4, true), z: view.getFloat32(off + 8, true) }; off += 12;
           const v1 = { x: view.getFloat32(off, true), y: view.getFloat32(off + 4, true), z: view.getFloat32(off + 8, true) }; off += 12;
           const v2 = { x: view.getFloat32(off, true), y: view.getFloat32(off + 4, true), z: view.getFloat32(off + 8, true) }; off += 12;
-          off += 2; // attr
+          off += 2;
           tris.push([v0, v1, v2]);
         }
         return tris;
@@ -1696,7 +1695,6 @@
       return setStatus(`Could not read geometry from ${file.name}`);
     }
 
-    // Auto-scale oversized CAD parts so they fit comfortably on the grid
     let maxCoord = 1;
     tris.forEach(([a, b, c]) => {
       [a, b, c].forEach(p => {
@@ -1724,7 +1722,6 @@
     setStatus(`Imported ${file.name} (${scaledTris.length} tris)`);
   });
 
-  // Shapr3D-style Main Rail + Sub-Rail Navigation
   const subRail = document.getElementById('subRail');
   const subMenus = {
     sketch: [
