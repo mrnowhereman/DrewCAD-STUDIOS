@@ -256,7 +256,7 @@
     position: absolute;
     top: calc(74px + env(safe-area-inset-top));
     right: calc(136px + env(safe-area-inset-right));
-    width: 288px;
+    width: 292px;
     max-width: calc(100vw - 170px);
     background: rgba(28, 30, 36, 0.96);
     backdrop-filter: blur(16px);
@@ -336,7 +336,7 @@
   .field-row input[type="number"],
   .field-row input[type="text"],
   .field-row select {
-    width: 126px;
+    width: 132px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     color: var(--text-main);
@@ -805,8 +805,9 @@
       knurlPattern: 'Diamond',
       knurlDiameter: 36,
       knurlHeight: 32,
-      knurlPitch: 4,
-      knurlDepth: 1.4,
+      knurlPitch: 2.5,
+      knurlDepth: 1.0,
+      knurlShoulder: 2.0,
       threadStandard: 'ISO Metric (M)',
       threadHand: 'Right-Hand',
       threadType: 'External',
@@ -1049,54 +1050,116 @@
         addTri(cTop, top[i], top[j]);
       }
     } else if (item.type === 'knurl') {
-      const rOuter = (item.diameter || 36) * 0.5;
+      const rNom = (item.diameter || 36) * 0.5;
       const isNegative = (item.relief || '').includes('Negative');
-      const sign = isNegative ? -1 : 1;
-      const depth = Math.min(rOuter * 0.35, item.depth || 1.4);
-      const h = item.height || 32;
-      const segs = 44;
-      const rings = Math.max(6, Math.round(h / Math.max(1.5, item.pitch || 4)));
+      const depth = Math.min(rNom * 0.25, Math.max(0.2, item.depth || 1.0));
+      const h = Math.max(4, item.height || 32);
+      const pitch = Math.max(1.2, item.pitch || 2.5);
+      const shoulder = Math.min(h * 0.22, Math.max(0, item.shoulder ?? 2.0));
+      const zStart = shoulder;
+      const zEnd = h - shoulder;
+      const knurlH = Math.max(2, zEnd - zStart);
 
-      for (let rz = 0; rz < rings; rz++) {
-        const z0 = (rz / rings) * h;
-        const z1 = ((rz + 1) / rings) * h;
+      const rBase = isNegative ? rNom : Math.max(2, rNom - depth * 0.35);
+      const rPeak = isNegative ? Math.max(2, rNom - depth) : rNom + depth * 0.65;
+
+      const circ = Math.PI * 2 * rNom;
+      const cellsAround = Math.max(16, Math.min(72, Math.round(circ / pitch)));
+      const cylPt = (r, ang, z) => ({
+        x: item.cx + r * Math.cos(ang),
+        y: item.cy + r * Math.sin(ang),
+        z
+      });
+
+      const addBand = (z0, r0, z1, r1, segs) => {
         for (let i = 0; i < segs; i++) {
           const j = (i + 1) % segs;
           const a0 = (i / segs) * Math.PI * 2;
           const a1 = (j / segs) * Math.PI * 2;
-
-          let h00 = 0, h10 = 0, h11 = 0, h01 = 0;
-          if (item.pattern === 'Straight') {
-            h00 = (i % 2 === 0) ? 1 : 0;
-            h10 = (j % 2 === 0) ? 1 : 0;
-            h11 = h10;
-            h01 = h00;
-          } else {
-            h00 = ((i + rz) % 2 === 0) ? 1 : 0;
-            h10 = ((j + rz) % 2 === 0) ? 1 : 0;
-            h11 = ((j + rz + 1) % 2 === 0) ? 1 : 0;
-            h01 = ((i + rz + 1) % 2 === 0) ? 1 : 0;
-          }
-
-          const r00 = rOuter + sign * depth * h00;
-          const r10 = rOuter + sign * depth * h10;
-          const r11 = rOuter + sign * depth * h11;
-          const r01 = rOuter + sign * depth * h01;
-
-          addQuad(
-            { x: item.cx + r00 * Math.cos(a0), y: item.cy + r00 * Math.sin(a0), z: z0 },
-            { x: item.cx + r10 * Math.cos(a1), y: item.cy + r10 * Math.sin(a1), z: z0 },
-            { x: item.cx + r11 * Math.cos(a1), y: item.cy + r11 * Math.sin(a1), z: z1 },
-            { x: item.cx + r01 * Math.cos(a0), y: item.cy + r01 * Math.sin(a0), z: z1 }
-          );
+          addQuad(cylPt(r0, a0, z0), cylPt(r0, a1, z0), cylPt(r1, a1, z1), cylPt(r1, a0, z1));
         }
+      };
+
+      const cBot = { x: item.cx, y: item.cy, z: 0 };
+      const cTop = { x: item.cx, y: item.cy, z: h };
+      for (let i = 0; i < cellsAround; i++) {
+        const j = (i + 1) % cellsAround;
+        const a0 = (i / cellsAround) * Math.PI * 2;
+        const a1 = (j / cellsAround) * Math.PI * 2;
+        addTri(cBot, cylPt(rNom, a1, 0), cylPt(rNom, a0, 0));
+        addTri(cTop, cylPt(rNom, a0, h), cylPt(rNom, a1, h));
       }
-      const cBot = { x: item.cx, y: item.cy, z: 0 }, cTop = { x: item.cx, y: item.cy, z: h };
-      for (let i = 0; i < segs; i++) {
-        const j = (i + 1) % segs;
-        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        addTri(cBot, { x: item.cx + rOuter * Math.cos(a1), y: item.cy + rOuter * Math.sin(a1), z: 0 }, { x: item.cx + rOuter * Math.cos(a0), y: item.cy + rOuter * Math.sin(a0), z: 0 });
-        addTri(cTop, { x: item.cx + rOuter * Math.cos(a0), y: item.cy + rOuter * Math.sin(a0), z: h }, { x: item.cx + rOuter * Math.cos(a1), y: item.cy + rOuter * Math.sin(a1), z: h });
+
+      if (shoulder > 0.05) {
+        addBand(0, rNom, zStart, rBase, cellsAround);
+        addBand(zEnd, rBase, h, rNom, cellsAround);
+      }
+
+      if (item.pattern === 'Straight') {
+        const zRings = Math.max(4, Math.min(24, Math.round(knurlH / (pitch * 1.4))));
+        for (let rz = 0; rz < zRings; rz++) {
+          const z0 = zStart + (rz / zRings) * knurlH;
+          const z1 = zStart + ((rz + 1) / zRings) * knurlH;
+          for (let i = 0; i < cellsAround; i++) {
+            const j = (i + 1) % cellsAround;
+            const a0 = (i / cellsAround) * Math.PI * 2;
+            const a1 = (j / cellsAround) * Math.PI * 2;
+            const aMid = (a0 + a1) * 0.5;
+            addQuad(cylPt(rBase, a0, z0), cylPt(rPeak, aMid, z0), cylPt(rPeak, aMid, z1), cylPt(rBase, a0, z1));
+            addQuad(cylPt(rPeak, aMid, z0), cylPt(rBase, a1, z0), cylPt(rBase, a1, z1), cylPt(rPeak, aMid, z1));
+          }
+        }
+      } else if (item.pattern === 'Helical') {
+        const zRings = Math.max(8, Math.min(36, Math.round(knurlH / (pitch * 0.85))));
+        const twistPerZ = (Math.PI * 2 * (knurlH / pitch)) / (cellsAround * knurlH);
+        for (let rz = 0; rz < zRings; rz++) {
+          const z0 = zStart + (rz / zRings) * knurlH;
+          const z1 = zStart + ((rz + 1) / zRings) * knurlH;
+          const twist0 = (z0 - zStart) * twistPerZ;
+          const twist1 = (z1 - zStart) * twistPerZ;
+          for (let i = 0; i < cellsAround; i++) {
+            const j = (i + 1) % cellsAround;
+            const a0 = (i / cellsAround) * Math.PI * 2;
+            const a1 = (j / cellsAround) * Math.PI * 2;
+            const aMid = (a0 + a1) * 0.5;
+            addQuad(
+              cylPt(rBase, a0 + twist0, z0),
+              cylPt(rPeak, aMid + twist0, z0),
+              cylPt(rPeak, aMid + twist1, z1),
+              cylPt(rBase, a0 + twist1, z1)
+            );
+            addQuad(
+              cylPt(rPeak, aMid + twist0, z0),
+              cylPt(rBase, a1 + twist0, z0),
+              cylPt(rBase, a1 + twist1, z1),
+              cylPt(rPeak, aMid + twist1, z1)
+            );
+          }
+        }
+      } else {
+        const zCells = Math.max(4, Math.min(28, Math.round(knurlH / (pitch * 1.15))));
+        for (let rz = 0; rz < zCells; rz++) {
+          const z0 = zStart + (rz / zCells) * knurlH;
+          const z1 = zStart + ((rz + 1) / zCells) * knurlH;
+          const zMid = (z0 + z1) * 0.5;
+          for (let i = 0; i < cellsAround; i++) {
+            const j = (i + 1) % cellsAround;
+            const a0 = (i / cellsAround) * Math.PI * 2;
+            const a1 = (j / cellsAround) * Math.PI * 2;
+            const aMid = (a0 + a1) * 0.5;
+
+            const pBL = cylPt(rBase, a0, z0);
+            const pBR = cylPt(rBase, a1, z0);
+            const pTR = cylPt(rBase, a1, z1);
+            const pTL = cylPt(rBase, a0, z1);
+            const pApex = cylPt(rPeak, aMid, zMid);
+
+            addTri(pBL, pBR, pApex);
+            addTri(pBR, pTR, pApex);
+            addTri(pTR, pTL, pApex);
+            addTri(pTL, pBL, pApex);
+          }
+        }
       }
     } else if (item.type === 'thread') {
       const rMajor = (item.majorDia || 24) * 0.5;
@@ -1219,7 +1282,7 @@
         const ny = uz * vx - ux * vz;
         const nz = ux * vy - uy * vx;
         const nLen = Math.hypot(nx, ny, nz) || 1;
-        const light = Math.max(0.24, Math.min(1.0, 0.48 + 0.52 * ((nx / nLen) * 0.4 + (ny / nLen) * 0.3 + (nz / nLen) * 0.85)));
+        const light = Math.max(0.24, Math.min(1.0, 0.48 + 0.52 * ((nx / nLen) * 0.45 + (ny / nLen) * 0.35 + (nz / nLen) * 0.82)));
         renderTris.push({
           p0, p1, p2,
           depth: (p0.depth + p1.depth + p2.depth) / 3,
@@ -1242,7 +1305,7 @@
         const baseRgb = t.selected
           ? [245, 158, 11]
           : t.itemType === 'knurl'
-            ? [96, 165, 250]
+            ? [148, 163, 184]
             : t.itemType === 'thread'
               ? [52, 211, 153]
               : t.itemType === 'imported'
@@ -1253,8 +1316,8 @@
         ctx.fill();
       }
       if (state.displayMode !== 'Shaded Only') {
-        ctx.strokeStyle = t.selected ? 'rgba(255,255,255,0.45)' : 'rgba(15, 23, 42, 0.32)';
-        ctx.lineWidth = state.displayMode === 'Wireframe' ? 1.0 : 0.6;
+        ctx.strokeStyle = t.selected ? 'rgba(255,255,255,0.34)' : 'rgba(15, 23, 42, 0.28)';
+        ctx.lineWidth = state.displayMode === 'Wireframe' ? 0.9 : 0.45;
         ctx.stroke();
       }
     });
@@ -1933,8 +1996,9 @@
         addFieldSelect('Pattern', sel.pattern, ['Diamond', 'Straight', 'Helical'], (v) => { saveHistory(); sel.pattern = v; });
         addFieldNumber('Outer Ø (mm)', sel.diameter, 4, 400, 1, (v) => { saveHistory(); sel.diameter = v; });
         addFieldNumber('Height (mm)', sel.height, 2, 400, 1, (v) => { saveHistory(); sel.height = v; });
-        addFieldNumber('Pitch (mm)', sel.pitch, 1.5, 30, 0.5, (v) => { saveHistory(); sel.pitch = v; });
-        addFieldNumber('Depth (mm)', sel.depth, 0.2, 8, 0.2, (v) => { saveHistory(); sel.depth = v; });
+        addFieldNumber('Pitch (mm)', sel.pitch, 1.2, 20, 0.25, (v) => { saveHistory(); sel.pitch = v; });
+        addFieldNumber('Depth (mm)', sel.depth, 0.2, 6, 0.2, (v) => { saveHistory(); sel.depth = v; });
+        addFieldNumber('Shoulder (mm)', sel.shoulder ?? 2.0, 0, 20, 0.5, (v) => { saveHistory(); sel.shoulder = v; });
       } else if (sel.type === 'thread') {
         addFieldSelect('Standard', sel.standard, ['ISO Metric (M)', 'UNC', 'UNF', 'Acme', 'Buttress', 'Square', 'NPT'], (v) => { saveHistory(); sel.standard = v; });
         addFieldSelect('Hand', sel.hand, ['Right-Hand', 'Left-Hand'], (v) => { saveHistory(); sel.hand = v; });
@@ -2072,45 +2136,57 @@
       });
     } else if (toolName === 'knurl') {
       popupTitle.textContent = '3D Knurling (+/- Relief)';
-      hint.textContent = 'Choose Positive (+) Raised or Negative (-) Recessed knurling, and either apply to a selected cylinder/extrude or generate a new 3D knurled body.';
+      hint.textContent = 'Diamond generates 4-facet machined pyramids; Straight & Helical carve crisp axial/spiral ridges with smooth top & bottom shoulders.';
       toolPopupBody.appendChild(hint);
       addFieldSelect('Relief (+/-)', state.params.knurlRelief, ['Positive (+) Raised', 'Negative (-) Recessed'], (v) => { state.params.knurlRelief = v; });
       addFieldSelect('Pattern', state.params.knurlPattern, ['Diamond', 'Straight', 'Helical'], (v) => { state.params.knurlPattern = v; });
       addFieldNumber('Outer Ø (mm)', state.params.knurlDiameter, 6, 400, 1, (v) => { state.params.knurlDiameter = v; });
       addFieldNumber('Height (mm)', state.params.knurlHeight, 4, 400, 1, (v) => { state.params.knurlHeight = v; });
-      addFieldNumber('Pitch (mm)', state.params.knurlPitch, 1.5, 30, 0.5, (v) => { state.params.knurlPitch = v; });
-      addFieldNumber('Depth (mm)', state.params.knurlDepth, 0.2, 8, 0.2, (v) => { state.params.knurlDepth = v; });
+      addFieldNumber('Pitch (mm)', state.params.knurlPitch, 1.2, 20, 0.25, (v) => { state.params.knurlPitch = v; });
+      addFieldNumber('Depth (mm)', state.params.knurlDepth, 0.2, 6, 0.2, (v) => { state.params.knurlDepth = v; });
+      addFieldNumber('Shoulder (mm)', state.params.knurlShoulder, 0, 20, 0.5, (v) => { state.params.knurlShoulder = v; });
 
       addPopupBtn('Apply to Selected Cylinder', 'success', () => {
-        const sel = state.items.find(it => it.id === state.selectedId);
-        if (!sel) return setStatus('Select a cylinder or extruded circle first');
+        const target = state.items.find(it => it.id === state.selectedId && it.type !== 'sketch')
+          || [...state.items].reverse().find(it => it.type === 'primitive' || it.type === 'extrude' || it.type === 'knurl');
+        if (!target) return setStatus('Create or select a cylinder first');
         saveHistory();
-        const dia = sel.type === 'primitive' ? sel.radius * 2 : (sel.diameter || state.params.knurlDiameter);
-        const h = sel.height || state.params.knurlHeight;
-        const idx = state.items.findIndex(it => it.id === sel.id);
+        const sketch = target.type === 'extrude' ? state.items.find(s => s.id === target.sketchId) : null;
+        const dia = target.type === 'primitive'
+          ? target.radius * 2
+          : (sketch?.params?.diameter || target.diameter || state.params.knurlDiameter);
+        const h = target.height || state.params.knurlHeight;
+        const idx = state.items.findIndex(it => it.id === target.id);
         state.items[idx] = {
-          id: sel.id, type: 'knurl',
+          id: target.id, type: 'knurl',
           name: `Knurl ${state.params.knurlRelief.split(' ')[0]} (${state.params.knurlPattern})`,
-          cx: sel.cx || 0, cy: sel.cy || 0,
+          cx: target.cx || 0, cy: target.cy || 0,
           relief: state.params.knurlRelief,
           pattern: state.params.knurlPattern,
           diameter: dia, height: h,
-          pitch: state.params.knurlPitch, depth: state.params.knurlDepth
+          pitch: state.params.knurlPitch,
+          depth: state.params.knurlDepth,
+          shoulder: state.params.knurlShoulder
         };
+        state.selectedId = target.id;
         updateItemsUI();
-        setStatus(`Applied ${state.params.knurlRelief} ${state.params.knurlPattern} knurl`);
+        setStatus(`Applied ${state.params.knurlPattern} knurl (${dia}×${h}mm)`);
       });
 
       addPopupBtn('Create New Knurled Body', 'primary', () => {
         saveHistory();
+        const originSolid = state.items.find(it => (it.type === 'primitive' || it.type === 'extrude') && (it.cx || 0) === 0 && (it.cy || 0) === 0);
+        const cx = originSolid ? Math.round((state.params.knurlDiameter + 18) / 10) * 10 : 0;
         const k = {
           id: uid('knurl'), type: 'knurl',
           name: `Knurl ${state.params.knurlRelief.split(' ')[0]} (${state.params.knurlPattern})`,
-          cx: 0, cy: 0,
+          cx, cy: 0,
           relief: state.params.knurlRelief,
           pattern: state.params.knurlPattern,
           diameter: state.params.knurlDiameter, height: state.params.knurlHeight,
-          pitch: state.params.knurlPitch, depth: state.params.knurlDepth
+          pitch: state.params.knurlPitch,
+          depth: state.params.knurlDepth,
+          shoulder: state.params.knurlShoulder
         };
         state.items.push(k);
         state.selectedId = k.id;
@@ -2310,7 +2386,7 @@
       'ISO-10303-21;',
       'HEADER;',
       `FILE_DESCRIPTION(('DrewCAD Studios 3D Solid Export'),'2;1');`,
-      `FILE_NAME('${partName}.step','2026-12-01T16:46:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
+      `FILE_NAME('${partName}.step','2026-12-01T16:57:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
       `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
       'ENDSEC;',
       'DATA;',
