@@ -42,6 +42,7 @@
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
+    touch-action: none;
     background: var(--bg-canvas);
     color: var(--text-main);
     font-family: var(--font-ui);
@@ -53,6 +54,7 @@
     width: 100vw;
     height: 100vh;
     overflow: hidden;
+    touch-action: none;
   }
 
   canvas#viewport {
@@ -758,8 +760,8 @@
 
 <script>
 (() => {
-  const MIN_CAM_DIST = 140;
-  const MAX_CAM_DIST = 950;
+  const MIN_CAM_DIST = 180;
+  const MAX_CAM_DIST = 520;
   const DEFAULT_CAM_DIST = 340;
 
   const canvas = document.getElementById('viewport');
@@ -818,8 +820,7 @@
     },
     draft: null,
     pointers: new Map(),
-    pinchStartDist: 0,
-    pinchStartCamDist: DEFAULT_CAM_DIST,
+    prevPinchDist: 0,
     lastMid: null,
     orbitDrag: null,
     mouseWorld: { x: 0, y: 0, z: 0 },
@@ -833,6 +834,20 @@
     if (!Number.isFinite(d)) return DEFAULT_CAM_DIST;
     return Math.max(MIN_CAM_DIST, Math.min(MAX_CAM_DIST, d));
   }
+
+  function resetPointerGestures() {
+    state.pointers.clear();
+    state.prevPinchDist = 0;
+    state.lastMid = null;
+    state.orbitDrag = null;
+  }
+
+  window.addEventListener('blur', resetPointerGestures);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetPointerGestures();
+  });
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 
   function saveHistory() {
     state.history.push(JSON.stringify(state.items));
@@ -884,7 +899,7 @@
     const z2 = y1 * sp + z1 * cp;
 
     const fov = 560;
-    const depth = Math.max(60, distance + y2);
+    const depth = Math.max(80, distance + y2);
     const scale = fov / depth;
     const cx = window.innerWidth * 0.5 + panX;
     const cyScr = window.innerHeight * 0.52 + panY;
@@ -913,15 +928,15 @@
     if (Math.abs(denom) > 0.08) {
       t = (-distance * sp) / denom;
     }
-    t = Math.max(80, Math.min(900, t));
+    t = Math.max(120, Math.min(620, t));
 
     const x1 = u * t;
     const y_cam = t - distance;
     const z_cam = v * t;
     const y1 = y_cam * cp + z_cam * sp;
 
-    const wx = Math.max(-350, Math.min(350, x1 * cy + y1 * syaw));
-    const wy = Math.max(-350, Math.min(350, -x1 * syaw + y1 * cy));
+    const wx = Math.max(-250, Math.min(250, x1 * cy + y1 * syaw));
+    const wy = Math.max(-250, Math.min(250, -x1 * syaw + y1 * cy));
 
     if (state.snap) {
       const g = state.gridStep;
@@ -1458,6 +1473,14 @@
     return null;
   }
 
+  function getTwoTouchMetrics() {
+    const pts = Array.from(state.pointers.values());
+    if (pts.length < 2) return null;
+    const dist = Math.max(40, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    return { dist, mid };
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
@@ -1470,10 +1493,11 @@
     if (state.pointers.size >= 2) {
       state.draft = null;
       state.orbitDrag = null;
-      const pts = Array.from(state.pointers.values());
-      state.pinchStartDist = Math.max(24, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-      state.pinchStartCamDist = clampCamDist(state.camera.distance);
-      state.lastMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      const m = getTwoTouchMetrics();
+      if (m) {
+        state.prevPinchDist = m.dist;
+        state.lastMid = m.mid;
+      }
       return;
     }
 
@@ -1518,15 +1542,21 @@
       state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     }
 
-    if (state.pointers.size >= 2 && state.lastMid) {
-      const pts = Array.from(state.pointers.values());
-      const curDist = Math.max(24, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-      const curMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
-      const ratio = state.pinchStartDist / curDist;
-      state.camera.distance = clampCamDist(state.pinchStartCamDist * ratio);
-      state.camera.panX = Math.max(-500, Math.min(500, state.camera.panX + (curMid.x - state.lastMid.x)));
-      state.camera.panY = Math.max(-500, Math.min(500, state.camera.panY + (curMid.y - state.lastMid.y)));
-      state.lastMid = curMid;
+    if (state.pointers.size >= 2) {
+      const m = getTwoTouchMetrics();
+      if (m) {
+        if (state.prevPinchDist >= 40) {
+          const rawFactor = state.prevPinchDist / m.dist;
+          const stepFactor = Math.max(0.92, Math.min(1.08, rawFactor));
+          state.camera.distance = clampCamDist(state.camera.distance * stepFactor);
+        }
+        if (state.lastMid) {
+          state.camera.panX = Math.max(-260, Math.min(260, state.camera.panX + (m.mid.x - state.lastMid.x)));
+          state.camera.panY = Math.max(-260, Math.min(260, state.camera.panY + (m.mid.y - state.lastMid.y)));
+        }
+        state.prevPinchDist = m.dist;
+        state.lastMid = m.mid;
+      }
       return;
     }
 
@@ -1583,7 +1613,10 @@
 
   function clearPointer(e) {
     state.pointers.delete(e.pointerId);
-    if (state.pointers.size < 2) state.lastMid = null;
+    if (state.pointers.size < 2) {
+      state.prevPinchDist = 0;
+      state.lastMid = null;
+    }
     state.orbitDrag = null;
   }
 
@@ -1610,8 +1643,8 @@
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (state.pointers.size >= 2) return;
-    const delta = Math.max(-80, Math.min(80, e.deltaY));
-    state.camera.distance = clampCamDist(state.camera.distance + delta * 0.2);
+    const delta = Math.max(-60, Math.min(60, e.deltaY));
+    state.camera.distance = clampCamDist(state.camera.distance + delta * 0.15);
   }, { passive: false });
 
   const cadFileInput = document.getElementById('cadFileInput');
@@ -2202,9 +2235,7 @@
     setStatus(`Grid Snap: ${state.snap ? 'ON' : 'OFF'}`);
   });
   document.getElementById('resetCamBtn').addEventListener('click', () => {
-    state.pointers.clear();
-    state.lastMid = null;
-    state.orbitDrag = null;
+    resetPointerGestures();
     state.camera = { yaw: 0.68, pitch: 0.54, distance: DEFAULT_CAM_DIST, panX: 0, panY: 0 };
     setStatus('Camera Reset');
   });
@@ -2279,7 +2310,7 @@
       'ISO-10303-21;',
       'HEADER;',
       `FILE_DESCRIPTION(('DrewCAD Studios 3D Solid Export'),'2;1');`,
-      `FILE_NAME('${partName}.step','2026-12-01T15:59:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
+      `FILE_NAME('${partName}.step','2026-12-01T16:46:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
       `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
       'ENDSEC;',
       'DATA;',
