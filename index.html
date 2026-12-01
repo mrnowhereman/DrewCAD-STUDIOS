@@ -1003,8 +1003,11 @@
 
   function buildSolidTriangles(item) {
     const tris = [];
-    const addTri = (a, b, c) => tris.push([a, b, c]);
-    const addQuad = (a, b, c, d) => { addTri(a, b, c); addTri(a, c, d); };
+    const addTri = (a, b, c, accent = 0) => tris.push([a, b, c, accent]);
+    const addQuad = (a, b, c, d, accent = 0) => {
+      addTri(a, b, c, accent);
+      addTri(a, c, d, accent);
+    };
 
     if (item.type === 'imported') {
       return item.triangles || [];
@@ -1031,7 +1034,7 @@
     } else if (item.type === 'primitive') {
       const r = item.radius || 18;
       const h = item.height || 40;
-      const segs = item.primType === 'box' ? 4 : 32;
+      const segs = item.primType === 'box' ? 4 : 40;
       const offsetAng = item.primType === 'box' ? Math.PI * 0.25 : 0;
       const bot = [], top = [];
       for (let i = 0; i < segs; i++) {
@@ -1050,171 +1053,236 @@
         addTri(cTop, top[i], top[j]);
       }
     } else if (item.type === 'knurl') {
-      const rNom = (item.diameter || 36) * 0.5;
+      const rNom = Math.max(4, (item.diameter || 36) * 0.5);
       const isNegative = (item.relief || '').includes('Negative');
-      const depth = Math.min(rNom * 0.25, Math.max(0.2, item.depth || 1.0));
+      const depth = Math.min(rNom * 0.22, Math.max(0.25, item.depth || 1.0));
       const h = Math.max(4, item.height || 32);
       const pitch = Math.max(1.2, item.pitch || 2.5);
-      const shoulder = Math.min(h * 0.22, Math.max(0, item.shoulder ?? 2.0));
+      const shoulder = Math.min(h * 0.2, Math.max(0, item.shoulder ?? 2.0));
       const zStart = shoulder;
       const zEnd = h - shoulder;
       const knurlH = Math.max(2, zEnd - zStart);
 
-      const rBase = isNegative ? rNom : Math.max(2, rNom - depth * 0.35);
-      const rPeak = isNegative ? Math.max(2, rNom - depth) : rNom + depth * 0.65;
+      const rRoot = isNegative ? Math.max(2, rNom - depth) : Math.max(2, rNom - depth * 0.35);
+      const rCrest = isNegative ? rNom : rNom + depth * 0.65;
 
       const circ = Math.PI * 2 * rNom;
-      const cellsAround = Math.max(16, Math.min(72, Math.round(circ / pitch)));
+      const cols = Math.max(24, Math.min(84, Math.round(circ / pitch) * (item.pattern === 'Diamond' ? 1 : 2)));
       const cylPt = (r, ang, z) => ({
         x: item.cx + r * Math.cos(ang),
         y: item.cy + r * Math.sin(ang),
         z
       });
 
-      const addBand = (z0, r0, z1, r1, segs) => {
+      const addBand = (z0, r0, z1, r1, segs, accent = 0) => {
         for (let i = 0; i < segs; i++) {
           const j = (i + 1) % segs;
           const a0 = (i / segs) * Math.PI * 2;
           const a1 = (j / segs) * Math.PI * 2;
-          addQuad(cylPt(r0, a0, z0), cylPt(r0, a1, z0), cylPt(r1, a1, z1), cylPt(r1, a0, z1));
+          addQuad(cylPt(r0, a0, z0), cylPt(r0, a1, z0), cylPt(r1, a1, z1), cylPt(r1, a0, z1), accent);
         }
       };
 
       const cBot = { x: item.cx, y: item.cy, z: 0 };
       const cTop = { x: item.cx, y: item.cy, z: h };
-      for (let i = 0; i < cellsAround; i++) {
-        const j = (i + 1) % cellsAround;
-        const a0 = (i / cellsAround) * Math.PI * 2;
-        const a1 = (j / cellsAround) * Math.PI * 2;
-        addTri(cBot, cylPt(rNom, a1, 0), cylPt(rNom, a0, 0));
-        addTri(cTop, cylPt(rNom, a0, h), cylPt(rNom, a1, h));
+      for (let i = 0; i < cols; i++) {
+        const j = (i + 1) % cols;
+        const a0 = (i / cols) * Math.PI * 2;
+        const a1 = (j / cols) * Math.PI * 2;
+        addTri(cBot, cylPt(rNom, a1, 0), cylPt(rNom, a0, 0), -0.04);
+        addTri(cTop, cylPt(rNom, a0, h), cylPt(rNom, a1, h), 0.04);
       }
 
       if (shoulder > 0.05) {
-        addBand(0, rNom, zStart, rBase, cellsAround);
-        addBand(zEnd, rBase, h, rNom, cellsAround);
+        addBand(0, rNom, zStart, rRoot, cols, -0.02);
+        addBand(zEnd, rRoot, h, rNom, cols, -0.02);
       }
 
       if (item.pattern === 'Straight') {
-        const zRings = Math.max(4, Math.min(24, Math.round(knurlH / (pitch * 1.4))));
-        for (let rz = 0; rz < zRings; rz++) {
-          const z0 = zStart + (rz / zRings) * knurlH;
-          const z1 = zStart + ((rz + 1) / zRings) * knurlH;
-          for (let i = 0; i < cellsAround; i++) {
-            const j = (i + 1) % cellsAround;
-            const a0 = (i / cellsAround) * Math.PI * 2;
-            const a1 = (j / cellsAround) * Math.PI * 2;
-            const aMid = (a0 + a1) * 0.5;
-            addQuad(cylPt(rBase, a0, z0), cylPt(rPeak, aMid, z0), cylPt(rPeak, aMid, z1), cylPt(rBase, a0, z1));
-            addQuad(cylPt(rPeak, aMid, z0), cylPt(rBase, a1, z0), cylPt(rBase, a1, z1), cylPt(rPeak, aMid, z1));
+        const rows = Math.max(6, Math.min(28, Math.round(knurlH / Math.max(1.2, pitch * 0.9))));
+        const ribCount = Math.max(12, Math.round(circ / (pitch * 1.15)));
+        const ribStep = (Math.PI * 2) / ribCount;
+
+        for (let rz = 0; rz < rows; rz++) {
+          const z0 = zStart + (rz / rows) * knurlH;
+          const z1 = zStart + ((rz + 1) / rows) * knurlH;
+          for (let k = 0; k < ribCount; k++) {
+            const baseA = k * ribStep;
+            const aRootL = baseA;
+            const aCrestL = baseA + ribStep * 0.25;
+            const aCrestR = baseA + ribStep * 0.50;
+            const aRootR = baseA + ribStep * 0.75;
+            const aNextRoot = (k + 1) * ribStep;
+
+            addQuad(cylPt(rRoot, aRootL, z0), cylPt(rCrest, aCrestL, z0), cylPt(rCrest, aCrestL, z1), cylPt(rRoot, aRootL, z1), 0.05);
+            addQuad(cylPt(rCrest, aCrestL, z0), cylPt(rCrest, aCrestR, z0), cylPt(rCrest, aCrestR, z1), cylPt(rCrest, aCrestL, z1), 0.12);
+            addQuad(cylPt(rCrest, aCrestR, z0), cylPt(rRoot, aRootR, z0), cylPt(rRoot, aRootR, z1), cylPt(rCrest, aCrestR, z1), -0.04);
+            addQuad(cylPt(rRoot, aRootR, z0), cylPt(rRoot, aNextRoot, z0), cylPt(rRoot, aNextRoot, z1), cylPt(rRoot, aRootR, z1), -0.10);
           }
         }
       } else if (item.pattern === 'Helical') {
-        const zRings = Math.max(8, Math.min(36, Math.round(knurlH / (pitch * 0.85))));
-        const twistPerZ = (Math.PI * 2 * (knurlH / pitch)) / (cellsAround * knurlH);
-        for (let rz = 0; rz < zRings; rz++) {
-          const z0 = zStart + (rz / zRings) * knurlH;
-          const z1 = zStart + ((rz + 1) / zRings) * knurlH;
-          const twist0 = (z0 - zStart) * twistPerZ;
-          const twist1 = (z1 - zStart) * twistPerZ;
-          for (let i = 0; i < cellsAround; i++) {
-            const j = (i + 1) % cellsAround;
-            const a0 = (i / cellsAround) * Math.PI * 2;
-            const a1 = (j / cellsAround) * Math.PI * 2;
-            const aMid = (a0 + a1) * 0.5;
+        const rows = Math.max(14, Math.min(48, Math.round(knurlH / Math.max(0.8, pitch * 0.55))));
+        const ribCount = Math.max(10, Math.round(circ / (pitch * 1.2)));
+        const ribStep = (Math.PI * 2) / ribCount;
+        const helixRate = (Math.PI * 2) / Math.max(4, pitch * 3.2);
+
+        for (let rz = 0; rz < rows; rz++) {
+          const z0 = zStart + (rz / rows) * knurlH;
+          const z1 = zStart + ((rz + 1) / rows) * knurlH;
+          const tw0 = (z0 - zStart) * helixRate;
+          const tw1 = (z1 - zStart) * helixRate;
+
+          for (let k = 0; k < ribCount; k++) {
+            const a0 = k * ribStep;
+            const a1 = a0 + ribStep * 0.28;
+            const a2 = a0 + ribStep * 0.52;
+            const a3 = a0 + ribStep * 0.80;
+            const a4 = (k + 1) * ribStep;
+
             addQuad(
-              cylPt(rBase, a0 + twist0, z0),
-              cylPt(rPeak, aMid + twist0, z0),
-              cylPt(rPeak, aMid + twist1, z1),
-              cylPt(rBase, a0 + twist1, z1)
+              cylPt(rRoot, a0 + tw0, z0), cylPt(rCrest, a1 + tw0, z0),
+              cylPt(rCrest, a1 + tw1, z1), cylPt(rRoot, a0 + tw1, z1), 0.06
             );
             addQuad(
-              cylPt(rPeak, aMid + twist0, z0),
-              cylPt(rBase, a1 + twist0, z0),
-              cylPt(rBase, a1 + twist1, z1),
-              cylPt(rPeak, aMid + twist1, z1)
+              cylPt(rCrest, a1 + tw0, z0), cylPt(rCrest, a2 + tw0, z0),
+              cylPt(rCrest, a2 + tw1, z1), cylPt(rCrest, a1 + tw1, z1), 0.13
+            );
+            addQuad(
+              cylPt(rCrest, a2 + tw0, z0), cylPt(rRoot, a3 + tw0, z0),
+              cylPt(rRoot, a3 + tw1, z1), cylPt(rCrest, a2 + tw1, z1), -0.03
+            );
+            addQuad(
+              cylPt(rRoot, a3 + tw0, z0), cylPt(rRoot, a4 + tw0, z0),
+              cylPt(rRoot, a4 + tw1, z1), cylPt(rRoot, a3 + tw1, z1), -0.10
             );
           }
         }
       } else {
-        const zCells = Math.max(4, Math.min(28, Math.round(knurlH / (pitch * 1.15))));
-        for (let rz = 0; rz < zCells; rz++) {
-          const z0 = zStart + (rz / zCells) * knurlH;
-          const z1 = zStart + ((rz + 1) / zCells) * knurlH;
+        const dCols = Math.max(16, Math.min(64, Math.round(circ / Math.max(1.2, pitch * 1.05))));
+        const dRows = Math.max(6, Math.min(36, Math.round(knurlH / Math.max(1.2, pitch * 1.05))));
+
+        for (let rz = 0; rz < dRows; rz++) {
+          const z0 = zStart + (rz / dRows) * knurlH;
+          const z1 = zStart + ((rz + 1) / dRows) * knurlH;
           const zMid = (z0 + z1) * 0.5;
-          for (let i = 0; i < cellsAround; i++) {
-            const j = (i + 1) % cellsAround;
-            const a0 = (i / cellsAround) * Math.PI * 2;
-            const a1 = (j / cellsAround) * Math.PI * 2;
-            const aMid = (a0 + a1) * 0.5;
+          const stagger = (rz % 2) * 0.5;
 
-            const pBL = cylPt(rBase, a0, z0);
-            const pBR = cylPt(rBase, a1, z0);
-            const pTR = cylPt(rBase, a1, z1);
-            const pTL = cylPt(rBase, a0, z1);
-            const pApex = cylPt(rPeak, aMid, zMid);
+          for (let i = 0; i < dCols; i++) {
+            const f0 = (i + stagger) / dCols;
+            const f1 = (i + 1 + stagger) / dCols;
+            const fMid = (f0 + f1) * 0.5;
+            const a0 = f0 * Math.PI * 2;
+            const a1 = f1 * Math.PI * 2;
+            const aMid = fMid * Math.PI * 2;
 
-            addTri(pBL, pBR, pApex);
-            addTri(pBR, pTR, pApex);
-            addTri(pTR, pTL, pApex);
-            addTri(pTL, pBL, pApex);
+            const pBL = cylPt(rRoot, a0, z0);
+            const pBR = cylPt(rRoot, a1, z0);
+            const pTR = cylPt(rRoot, a1, z1);
+            const pTL = cylPt(rRoot, a0, z1);
+            const pPeak = cylPt(rCrest, aMid, zMid);
+
+            addTri(pBL, pBR, pPeak, 0.08);
+            addTri(pBR, pTR, pPeak, 0.14);
+            addTri(pTR, pTL, pPeak, -0.02);
+            addTri(pTL, pBL, pPeak, -0.09);
           }
         }
       }
     } else if (item.type === 'thread') {
-      const rMajor = (item.majorDia || 24) * 0.5;
-      const depth = Math.min(rMajor * 0.45, item.depth || 1.8);
-      const len = item.length || 36;
+      const rMajor = Math.max(3, (item.majorDia || 24) * 0.5);
+      const depth = Math.min(rMajor * 0.42, Math.max(0.2, item.depth || 1.8));
+      const len = Math.max(4, item.length || 36);
       const pitch = Math.max(1.2, item.pitch || 3.0);
-      const starts = item.starts || 1;
+      const starts = Math.max(1, Math.min(4, Math.round(item.starts || 1)));
       const handSign = item.hand === 'Left-Hand' ? -1 : 1;
-      const dirSign = item.threadType === 'Internal' ? -1 : 1;
-      const segs = 40;
-      const zSteps = Math.max(16, Math.round((len / pitch) * 8));
+      const isInternal = item.threadType === 'Internal';
+      const dirSign = isInternal ? -1 : 1;
+      const chamfer = Math.max(0, item.chamfer ?? 1.5);
+
+      const segs = 64;
+      const zSteps = Math.max(24, Math.min(180, Math.round((len / pitch) * 14)));
+
+      const profileValue = (ph) => {
+        const p = ((ph % 1) + 1) % 1;
+        switch (item.standard) {
+          case 'Square':
+            return p < 0.48 ? 1.0 : 0.0;
+          case 'Acme': {
+            if (p < 0.16) return p / 0.16;
+            if (p < 0.44) return 1.0;
+            if (p < 0.60) return 1.0 - (p - 0.44) / 0.16;
+            return 0.0;
+          }
+          case 'Buttress': {
+            if (p < 0.12) return p / 0.12;
+            if (p < 0.26) return 1.0;
+            if (p < 0.88) return 1.0 - (p - 0.26) / 0.62;
+            return 0.0;
+          }
+          case 'NPT':
+          case 'UNC':
+          case 'UNF':
+          case 'ISO Metric (M)':
+          default: {
+            if (p < 0.42) return p / 0.42;
+            if (p < 0.54) return 1.0;
+            if (p < 0.96) return 1.0 - (p - 0.54) / 0.42;
+            return 0.0;
+          }
+        }
+      };
+
+      const taperFactor = (z) => {
+        if (chamfer <= 0.05) return 1.0;
+        const dStart = z / chamfer;
+        const dEnd = (len - z) / chamfer;
+        return Math.max(0.08, Math.min(1.0, dStart, dEnd));
+      };
+
+      const threadPt = (ang, z) => {
+        const ph = (z / pitch) - handSign * starts * (ang / (Math.PI * 2));
+        const prof = profileValue(ph);
+        const tap = taperFactor(z);
+        const nptCone = item.standard === 'NPT' ? ((z / len) - 0.5) * depth * 0.45 : 0;
+        const rBase = isInternal ? rMajor : Math.max(1.5, rMajor - depth);
+        const r = rBase + dirSign * depth * prof * tap + nptCone;
+        return {
+          pt: { x: item.cx + r * Math.cos(ang), y: item.cy + r * Math.sin(ang), z },
+          prof
+        };
+      };
 
       for (let rz = 0; rz < zSteps; rz++) {
         const z0 = (rz / zSteps) * len;
         const z1 = ((rz + 1) / zSteps) * len;
-        const taper0 = Math.min(1, z0 / Math.max(0.1, item.chamfer || 1.5), (len - z0) / Math.max(0.1, item.chamfer || 1.5));
-        const taper1 = Math.min(1, z1 / Math.max(0.1, item.chamfer || 1.5), (len - z1) / Math.max(0.1, item.chamfer || 1.5));
-
         for (let i = 0; i < segs; i++) {
           const j = (i + 1) % segs;
           const a0 = (i / segs) * Math.PI * 2;
           const a1 = (j / segs) * Math.PI * 2;
 
-          const phase00 = ((z0 / pitch) - handSign * starts * (a0 / (Math.PI * 2))) % 1;
-          const phase10 = ((z0 / pitch) - handSign * starts * (a1 / (Math.PI * 2))) % 1;
-          const phase11 = ((z1 / pitch) - handSign * starts * (a1 / (Math.PI * 2))) % 1;
-          const phase01 = ((z1 / pitch) - handSign * starts * (a0 / (Math.PI * 2))) % 1;
+          const s00 = threadPt(a0, z0);
+          const s10 = threadPt(a1, z0);
+          const s11 = threadPt(a1, z1);
+          const s01 = threadPt(a0, z1);
 
-          const wave = (ph) => {
-            const p = ((ph % 1) + 1) % 1;
-            if (item.standard === 'Square') return p < 0.5 ? 1 : 0;
-            if (item.standard === 'Acme') return Math.max(0, Math.min(1, 1.4 - Math.abs(2.8 * p - 1.4)));
-            if (item.standard === 'Buttress') return p < 0.2 ? p / 0.2 : (1 - p) / 0.8;
-            return 1 - Math.abs(2 * p - 1);
-          };
-
-          const r00 = rMajor + dirSign * depth * taper0 * (wave(phase00) - 0.5);
-          const r10 = rMajor + dirSign * depth * taper0 * (wave(phase10) - 0.5);
-          const r11 = rMajor + dirSign * depth * taper1 * (wave(phase11) - 0.5);
-          const r01 = rMajor + dirSign * depth * taper1 * (wave(phase01) - 0.5);
-
-          addQuad(
-            { x: item.cx + r00 * Math.cos(a0), y: item.cy + r00 * Math.sin(a0), z: z0 },
-            { x: item.cx + r10 * Math.cos(a1), y: item.cy + r10 * Math.sin(a1), z: z0 },
-            { x: item.cx + r11 * Math.cos(a1), y: item.cy + r11 * Math.sin(a1), z: z1 },
-            { x: item.cx + r01 * Math.cos(a0), y: item.cy + r01 * Math.sin(a0), z: z1 }
-          );
+          const avgProf = (s00.prof + s10.prof + s11.prof + s01.prof) * 0.25;
+          const accent = (avgProf - 0.5) * 0.26;
+          addQuad(s00.pt, s10.pt, s11.pt, s01.pt, accent);
         }
       }
-      const cBot = { x: item.cx, y: item.cy, z: 0 }, cTop = { x: item.cx, y: item.cy, z: len };
+
+      const cBot = { x: item.cx, y: item.cy, z: 0 };
+      const cTop = { x: item.cx, y: item.cy, z: len };
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
-        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
-        addTri(cBot, { x: item.cx + rMajor * Math.cos(a1), y: item.cy + rMajor * Math.sin(a1), z: 0 }, { x: item.cx + rMajor * Math.cos(a0), y: item.cy + rMajor * Math.sin(a0), z: 0 });
-        addTri(cTop, { x: item.cx + rMajor * Math.cos(a0), y: item.cy + rMajor * Math.sin(a0), z: len }, { x: item.cx + rMajor * Math.cos(a1), y: item.cy + rMajor * Math.sin(a1), z: len });
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = (j / segs) * Math.PI * 2;
+        const b0 = threadPt(a0, 0).pt;
+        const b1 = threadPt(a1, 0).pt;
+        const t0 = threadPt(a0, len).pt;
+        const t1 = threadPt(a1, len).pt;
+        addTri(cBot, b1, b0, -0.05);
+        addTri(cTop, t0, t1, 0.05);
       }
     }
     return tris;
@@ -1276,13 +1344,17 @@
         const p0 = project3D(tri[0]);
         const p1 = project3D(tri[1]);
         const p2 = project3D(tri[2]);
+        const accent = tri[3] || 0;
+
         const ux = tri[1].x - tri[0].x, uy = tri[1].y - tri[0].y, uz = tri[1].z - tri[0].z;
         const vx = tri[2].x - tri[0].x, vy = tri[2].y - tri[0].y, vz = tri[2].z - tri[0].z;
         const nx = uy * vz - uz * vy;
         const ny = uz * vx - ux * vz;
         const nz = ux * vy - uy * vx;
         const nLen = Math.hypot(nx, ny, nz) || 1;
-        const light = Math.max(0.24, Math.min(1.0, 0.48 + 0.52 * ((nx / nLen) * 0.45 + (ny / nLen) * 0.35 + (nz / nLen) * 0.82)));
+        const dirLight = (nx / nLen) * 0.45 + (ny / nLen) * 0.35 + (nz / nLen) * 0.82;
+        const light = Math.max(0.22, Math.min(1.12, 0.48 + 0.52 * dirLight + accent));
+
         renderTris.push({
           p0, p1, p2,
           depth: (p0.depth + p1.depth + p2.depth) / 3,
@@ -1305,19 +1377,24 @@
         const baseRgb = t.selected
           ? [245, 158, 11]
           : t.itemType === 'knurl'
-            ? [148, 163, 184]
+            ? [168, 180, 198]
             : t.itemType === 'thread'
-              ? [52, 211, 153]
+              ? [96, 165, 250]
               : t.itemType === 'imported'
                 ? [168, 162, 158]
                 : [156, 163, 175];
 
-        ctx.fillStyle = `rgb(${Math.round(baseRgb[0] * t.light)}, ${Math.round(baseRgb[1] * t.light)}, ${Math.round(baseRgb[2] * t.light)})`;
+        ctx.fillStyle = `rgb(${Math.min(255, Math.round(baseRgb[0] * t.light))}, ${Math.min(255, Math.round(baseRgb[1] * t.light))}, ${Math.min(255, Math.round(baseRgb[2] * t.light))})`;
         ctx.fill();
       }
       if (state.displayMode !== 'Shaded Only') {
-        ctx.strokeStyle = t.selected ? 'rgba(255,255,255,0.34)' : 'rgba(15, 23, 42, 0.28)';
-        ctx.lineWidth = state.displayMode === 'Wireframe' ? 0.9 : 0.45;
+        const isFineMesh = t.itemType === 'knurl' || t.itemType === 'thread';
+        ctx.strokeStyle = t.selected
+          ? 'rgba(255,255,255,0.34)'
+          : isFineMesh
+            ? 'rgba(15, 23, 42, 0.16)'
+            : 'rgba(15, 23, 42, 0.28)';
+        ctx.lineWidth = state.displayMode === 'Wireframe' ? 0.9 : (isFineMesh ? 0.35 : 0.45);
         ctx.stroke();
       }
     });
@@ -2007,6 +2084,8 @@
         addFieldNumber('Major Ø (mm)', sel.majorDia, 2, 400, 1, (v) => { saveHistory(); sel.majorDia = v; });
         addFieldNumber('Pitch (mm)', sel.pitch, 0.5, 40, 0.5, (v) => { saveHistory(); sel.pitch = v; });
         addFieldNumber('Length (mm)', sel.length, 2, 400, 1, (v) => { saveHistory(); sel.length = v; });
+        addFieldNumber('Depth (mm)', sel.depth, 0.2, 15, 0.2, (v) => { saveHistory(); sel.depth = v; });
+        addFieldNumber('Chamfer (mm)', sel.chamfer ?? 1.5, 0, 10, 0.5, (v) => { saveHistory(); sel.chamfer = v; });
       }
 
       addPopupBtn('Delete Selected Item', 'danger', () => {
@@ -2136,7 +2215,7 @@
       });
     } else if (toolName === 'knurl') {
       popupTitle.textContent = '3D Knurling (+/- Relief)';
-      hint.textContent = 'Diamond generates 4-facet machined pyramids; Straight & Helical carve crisp axial/spiral ridges with smooth top & bottom shoulders.';
+      hint.textContent = 'High-detail Diamond pyramids, Straight axial ribs, or Helical spiral ribs with top/bottom shoulders.';
       toolPopupBody.appendChild(hint);
       addFieldSelect('Relief (+/-)', state.params.knurlRelief, ['Positive (+) Raised', 'Negative (-) Recessed'], (v) => { state.params.knurlRelief = v; });
       addFieldSelect('Pattern', state.params.knurlPattern, ['Diamond', 'Straight', 'Helical'], (v) => { state.params.knurlPattern = v; });
@@ -2195,7 +2274,7 @@
       });
     } else if (toolName === 'thread') {
       popupTitle.textContent = '3D Threading Generator';
-      hint.textContent = 'Apply 3D screw threads to a selected cylinder or generate a new threaded shaft/bore.';
+      hint.textContent = 'High-resolution helical screw threads with standard profiles (Metric, UNC/UNF, Acme, Buttress, Square, NPT).';
       toolPopupBody.appendChild(hint);
       addFieldSelect('Standard', state.params.threadStandard, ['ISO Metric (M)', 'UNC', 'UNF', 'Acme', 'Buttress', 'Square', 'NPT'], (v) => { state.params.threadStandard = v; });
       addFieldSelect('Handedness', state.params.threadHand, ['Right-Hand', 'Left-Hand'], (v) => { state.params.threadHand = v; });
@@ -2208,16 +2287,20 @@
       addFieldNumber('Chamfer (mm)', state.params.threadChamfer, 0, 10, 0.5, (v) => { state.params.threadChamfer = v; });
 
       addPopupBtn('Apply Thread to Selected Solid', 'success', () => {
-        const sel = state.items.find(it => it.id === state.selectedId);
-        if (!sel) return setStatus('Select a cylinder or solid first');
+        const target = state.items.find(it => it.id === state.selectedId && it.type !== 'sketch')
+          || [...state.items].reverse().find(it => it.type === 'primitive' || it.type === 'extrude' || it.type === 'thread');
+        if (!target) return setStatus('Create or select a cylinder or solid first');
         saveHistory();
-        const dia = sel.type === 'primitive' ? sel.radius * 2 : (sel.majorDia || sel.diameter || state.params.threadMajorDia);
-        const len = sel.height || sel.length || state.params.threadLength;
-        const idx = state.items.findIndex(it => it.id === sel.id);
+        const sketch = target.type === 'extrude' ? state.items.find(s => s.id === target.sketchId) : null;
+        const dia = target.type === 'primitive'
+          ? target.radius * 2
+          : (sketch?.params?.diameter || target.majorDia || target.diameter || state.params.threadMajorDia);
+        const len = target.height || target.length || state.params.threadLength;
+        const idx = state.items.findIndex(it => it.id === target.id);
         state.items[idx] = {
-          id: sel.id, type: 'thread',
-          name: `Thread ${state.params.threadStandard} M${dia}×${state.params.threadPitch}`,
-          cx: sel.cx || 0, cy: sel.cy || 0,
+          id: target.id, type: 'thread',
+          name: `Thread ${state.params.threadStandard} Ø${dia}×P${state.params.threadPitch}`,
+          cx: target.cx || 0, cy: target.cy || 0,
           standard: state.params.threadStandard,
           hand: state.params.threadHand,
           threadType: state.params.threadType,
@@ -2228,16 +2311,19 @@
           depth: state.params.threadDepth,
           chamfer: state.params.threadChamfer
         };
+        state.selectedId = target.id;
         updateItemsUI();
         setStatus(`Applied ${state.items[idx].name}`);
       });
 
       addPopupBtn('Create New Threaded Part', 'primary', () => {
         saveHistory();
+        const originSolid = state.items.find(it => (it.type === 'primitive' || it.type === 'extrude') && (it.cx || 0) === 0 && (it.cy || 0) === 0);
+        const cx = originSolid ? Math.round((state.params.threadMajorDia + 18) / 10) * 10 : 0;
         const th = {
           id: uid('thread'), type: 'thread',
-          name: `Thread ${state.params.threadStandard} M${state.params.threadMajorDia}×${state.params.threadPitch}`,
-          cx: 0, cy: 0,
+          name: `Thread ${state.params.threadStandard} Ø${state.params.threadMajorDia}×P${state.params.threadPitch}`,
+          cx, cy: 0,
           standard: state.params.threadStandard,
           hand: state.params.threadHand,
           threadType: state.params.threadType,
