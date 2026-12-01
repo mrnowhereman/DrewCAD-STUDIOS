@@ -1,0 +1,3555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DrewCAD Studio — 3D CAD Modeling, Sketch, Extrude, Knurling & Threading</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --panel: #181c23;
+      --panel-glass: rgba(24, 28, 35, 0.94);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --sidebar-w: 326px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    }
+
+    /* Permanently docked left CAD tool sidebar */
+    .controls {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(var(--sidebar-w), 46vw);
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: calc(env(safe-area-inset-top, 12px) + 10px) 14px max(16px, env(safe-area-inset-bottom, 16px)) max(14px, env(safe-area-inset-left, 14px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      z-index: 25;
+      box-shadow: 6px 0 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sidebar-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .sidebar-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.16);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    #canvas-container {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: min(var(--sidebar-w), 46vw);
+    }
+
+    .topbar {
+      position: fixed;
+      top: env(safe-area-inset-top, 12px);
+      left: calc(min(var(--sidebar-w), 46vw) + 12px);
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .topbar > * { pointer-events: auto; }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      background: var(--panel-glass);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 34vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    button, .file-picker-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--panel-glass);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    button.primary, .file-picker-wrap.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+    }
+    button.active-toggle {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: rgba(59, 130, 246, 0.65);
+      color: #93c5fd;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .file-picker-wrap input[type="file"] {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      z-index: 2;
+    }
+
+    /* Camera View Cube Bar at bottom-right of viewport */
+    .view-bar {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
+      right: 12px;
+      display: flex;
+      gap: 4px;
+      background: var(--panel-glass);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      z-index: 20;
+    }
+    .view-bar button {
+      padding: 6px 9px;
+      font-size: 11px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+    }
+    .view-bar button:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    #status-toast {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
+      left: calc(min(var(--sidebar-w), 46vw) + 12px);
+      background: var(--panel-glass);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      color: #93c5fd;
+      z-index: 20;
+      display: none;
+      max-width: calc(100vw - min(var(--sidebar-w), 46vw) - 24px);
+      word-break: break-word;
+    }
+
+    /* Floating live CAD dimension badge */
+    #sketch-hud {
+      position: fixed;
+      bottom: max(56px, calc(env(safe-area-inset-bottom, 14px) + 42px));
+      left: calc(min(var(--sidebar-w), 46vw) + (100vw - min(var(--sidebar-w), 46vw)) * 0.5);
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.92);
+      border: 1px solid rgba(59, 130, 246, 0.55);
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e0f2fe;
+      z-index: 20;
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .mode-switcher {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: rgba(0, 0, 0, 0.48);
+      padding: 3px;
+      border-radius: 12px;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .mode-switcher button {
+      background: transparent;
+      border: none;
+      padding: 8px 4px;
+      font-size: 12px;
+      border-radius: 9px;
+    }
+    .mode-switcher button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .row-split, .row-equal {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .micro-label {
+      font-size: 11px;
+      color: var(--muted);
+      padding-left: 2px;
+    }
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: rgba(0, 0, 0, 0.38);
+      padding: 3px;
+      border-radius: 11px;
+      gap: 3px;
+    }
+    .segmented.two {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .segmented.four {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .segmented button {
+      background: transparent;
+      border: none;
+      padding: 7px 4px;
+      font-size: 11.5px;
+      border-radius: 8px;
+    }
+    .segmented button.active {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+    .sliders {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      margin: 2px 0;
+    }
+
+    /* Numeric CAD dimension inputs */
+    .cad-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+    }
+    .cad-input-row input[type="number"] {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    .cad-input-row .unit-tag {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .cad-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cad-card-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .hint-text {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .dims-readout {
+      font-size: 11px;
+      color: #cbd5e1;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 2px;
+      margin-top: auto;
+    }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .toggle-pill input {
+      accent-color: var(--accent);
+      margin: 0;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #export-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #export-modal.open { display: flex; }
+    .modal-card {
+      background: #1c2027;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      width: min(400px, 92vw);
+      text-align: center;
+    }
+    .modal-card h3 { margin: 0 0 8px; font-size: 18px; }
+    .modal-card p { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .download-anchor {
+      display: block;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+  
+    #viewcube-box {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 56px);
+      right: 12px;
+      width: 116px;
+      height: 116px;
+      background: rgba(20, 24, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      z-index: 24;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    #viewcube-box:active { cursor: grabbing; }
+    #viewcube-caption {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 176px);
+      right: 12px;
+      width: 116px;
+      text-align: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #93c5fd;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 8px;
+      padding: 4px 6px;
+      z-index: 24;
+      pointer-events: none;
+    }
+
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- PERMANENTLY DOCKED LEFT TOOL SIDEBAR -->
+  <aside class="controls" id="controls-card">
+    <div class="sidebar-header">
+      <span class="sidebar-title">DrewCAD Studio</span>
+      <span class="sidebar-badge">3D CAD</span>
+    </div>
+
+    <div class="mode-switcher" id="tool-mode-group">
+      <button type="button" data-mode="sketch" class="active">Sketch / CAD</button>
+      <button type="button" data-mode="knurl">Knurling</button>
+      <button type="button" data-mode="thread">Threading</button>
+    </div>
+
+    <!-- SKETCH, PRIMITIVES & EXTRUDE CONTROLS -->
+    <div id="sketch-panel" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="cad-card">
+        <div class="cad-card-title">
+          <span>1. Sketch & Interaction</span>
+          <span id="sketch-plane-badge" style="color:#38bdf8; font-weight:600;">XZ Plane</span>
+        </div>
+        <div class="segmented" id="sketch-tool-group">
+          <button type="button" data-sketch-tool="circle" class="active">Circle</button>
+          <button type="button" data-sketch-tool="face">Extrude Face</button>
+          <button type="button" data-sketch-tool="orbit">Orbit</button>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Sketch Plane</span>
+          <div class="segmented" id="sketch-plane-group">
+            <button type="button" data-plane="XZ" class="active">XZ Floor</button>
+            <button type="button" data-plane="XY">XY Front</button>
+            <button type="button" data-plane="YZ">YZ Side</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Circle / Boss Diameter (Type Exact Value)</span>
+          <div class="cad-input-row">
+            <input type="number" id="sketch-diameter-input" min="0.5" max="1000" step="0.1" value="25.0" inputmode="decimal" />
+            <span class="unit-tag">mm</span>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button type="button" id="btn-center-origin" style="padding:7px 6px; font-size:11.5px;">Place at Origin</button>
+          <button type="button" id="btn-clear-sketch" style="padding:7px 6px; font-size:11.5px;">Clear Sketch</button>
+        </div>
+        <span class="hint-text" id="sketch-hint">Tap & drag on the grid to draw a circle, or tap a 3D face and drag out to extrude.</span>
+      </div>
+
+      <div class="cad-card">
+        <div class="cad-card-title">
+          <span>2. Extrude & Boss / Cut</span>
+          <span style="color:#9ca3af; font-weight:500;">Solid Feature</span>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Extrude Height / Length</span>
+          <div class="cad-input-row">
+            <input type="number" id="extrude-height-input" min="0.5" max="1000" step="0.5" value="40.0" inputmode="decimal" />
+            <span class="unit-tag">mm</span>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Extrude Direction</span>
+          <div class="segmented" id="extrude-dir-group">
+            <button type="button" data-dir="positive" class="active">+ Side</button>
+            <button type="button" data-dir="symmetric">Symmetric</button>
+            <button type="button" data-dir="negative">- Side</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Radial Resolution</span>
+          <div class="segmented" id="extrude-segs-group">
+            <button type="button" data-segs="64">64 Segs</button>
+            <button type="button" data-segs="128" class="active">128 Segs</button>
+            <button type="button" data-segs="256">256 Segs</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cad-card">
+        <div class="cad-card-title">
+          <span>3. Basic CAD Primitives & Transform</span>
+          <span style="color:#34d399; font-weight:500;">Starter</span>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button type="button" id="btn-add-box" style="padding:7px 6px; font-size:11.5px;">+ Box (30×20×30)</button>
+          <button type="button" id="btn-add-tube" style="padding:7px 6px; font-size:11.5px;">+ Hollow Tube</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
+          <button type="button" id="btn-move-x" style="padding:6px 4px; font-size:11px;">Move +5 X</button>
+          <button type="button" id="btn-move-y" style="padding:6px 4px; font-size:11px;">Move +5 Y</button>
+          <button type="button" id="btn-move-z" style="padding:6px 4px; font-size:11px;">Move +5 Z</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button type="button" id="btn-rot-90" style="padding:6px 4px; font-size:11px;">Rotate 90°</button>
+          <button type="button" id="btn-mirror-x" style="padding:6px 4px; font-size:11px;">Mirror X</button>
+        </div>
+        <div class="dims-readout" id="bbox-readout">Bounds: Ready to create solid</div>
+      </div>
+    </div>
+
+    <!-- KNURLING CONTROLS -->
+    <div id="knurl-panel" style="display:none; flex-direction:column; gap:10px;">
+      <div class="row-split">
+        <div class="control-block">
+          <span class="micro-label">Pattern Style</span>
+          <div class="segmented four" id="pattern-group">
+            <button type="button" data-pattern="diamond-male" class="active">Diamond +</button>
+            <button type="button" data-pattern="diamond-female">Diamond -</button>
+            <button type="button" data-pattern="straight">Straight</button>
+            <button type="button" data-pattern="helical">Helical</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Ridge / Groove Shape</span>
+          <div class="segmented" id="profile-group">
+            <button type="button" data-profile="ridge" class="active">Crisp Ridge</button>
+            <button type="button" data-profile="flat-top">Flat Crown</button>
+            <button type="button" data-profile="groove">Deep Groove</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row-equal">
+        <div class="control-block">
+          <span class="micro-label">Mesh Detail</span>
+          <div class="segmented" id="quality-group">
+            <button type="button" data-quality="standard">Standard</button>
+            <button type="button" data-quality="fine" class="active">Fine</button>
+            <button type="button" data-quality="ultra">Ultra</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Wrap Mode</span>
+          <div class="segmented" id="wrap-group">
+            <button type="button" data-wrap="auto" class="active">Auto</button>
+            <button type="button" data-wrap="cylinder">360° Cyl</button>
+            <button type="button" data-wrap="planar">Planar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sliders">
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Pitch</span>
+            <span id="pitch-val">1.60 mm</span>
+          </div>
+          <input type="range" id="pitch-slider" min="0.6" max="5.0" step="0.05" value="1.6" />
+        </div>
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Relief Depth</span>
+            <span id="depth-val">0.65 mm</span>
+          </div>
+          <input type="range" id="depth-slider" min="0.1" max="2.2" step="0.05" value="0.65" />
+        </div>
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Helix Angle</span>
+            <span id="angle-val">35°</span>
+          </div>
+          <input type="range" id="angle-slider" min="15" max="60" step="5" value="35" />
+        </div>
+      </div>
+    </div>
+
+    <!-- THREADING CONTROLS -->
+    <div id="thread-panel" style="display:none; flex-direction:column; gap:10px;">
+      <div class="row-split">
+        <div class="control-block">
+          <span class="micro-label">Thread Form</span>
+          <div class="segmented four" id="thread-form-group">
+            <button type="button" data-form="iso" class="active">ISO 60°</button>
+            <button type="button" data-form="acme">Acme 29°</button>
+            <button type="button" data-form="buttress">Buttress</button>
+            <button type="button" data-form="round">Round</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Starts & Hand</span>
+          <div class="segmented" id="thread-hand-group">
+            <button type="button" data-hand="right" class="active">RH</button>
+            <button type="button" data-hand="left">LH</button>
+            <button type="button" data-starts="toggle" id="btn-thread-starts">1-Start</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row-equal">
+        <div class="control-block">
+          <span class="micro-label">Mesh Detail</span>
+          <div class="segmented" id="thread-quality-group">
+            <button type="button" data-quality="standard">Standard</button>
+            <button type="button" data-quality="fine" class="active">Fine</button>
+            <button type="button" data-quality="ultra">Ultra</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <span class="micro-label">Cut Direction</span>
+          <div class="segmented" id="thread-fit-group">
+            <button type="button" data-fit="external" class="active">External (OD)</button>
+            <button type="button" data-fit="internal">Internal (ID)</button>
+            <button type="button" data-fit="balanced">Centered</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sliders">
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Thread Pitch</span>
+            <span id="thread-pitch-val">2.00 mm</span>
+          </div>
+          <input type="range" id="thread-pitch-slider" min="0.8" max="6.0" step="0.1" value="2.0" />
+        </div>
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Thread Depth</span>
+            <span id="thread-depth-val">1.10 mm</span>
+          </div>
+          <input type="range" id="thread-depth-slider" min="0.2" max="3.5" step="0.05" value="1.10" />
+        </div>
+        <div class="slider-group">
+          <div class="slider-label">
+            <span>Clearance / Tol</span>
+            <span id="thread-tol-val">0.00 mm</span>
+          </div>
+          <input type="range" id="thread-tol-slider" min="0.0" max="0.6" step="0.05" value="0.0" />
+        </div>
+      </div>
+    </div>
+
+    <div class="meta-bar">
+      <label class="toggle-pill" id="fade-row" style="display:none;">
+        <input type="checkbox" id="chk-fade-edges" />
+        <span id="fade-label">Taper ends into shoulders</span>
+      </label>
+      <span id="mesh-stats">No solid mesh yet</span>
+    </div>
+
+    <div class="history-row" style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:6px; flex-shrink:0;">
+      <button id="btn-undo" type="button" disabled style="padding:8px 4px; font-size:11.5px;">Undo</button>
+      <button id="btn-redo" type="button" disabled style="padding:8px 4px; font-size:11.5px;">Redo</button>
+      <button id="btn-revert" type="button" disabled style="padding:8px 4px; font-size:11.5px;">Revert</button>
+      <button id="btn-delete-body" type="button" disabled style="padding:8px 4px; font-size:11.5px; color:#fca5a5; border-color:rgba(239,68,68,0.45);">Delete</button>
+    </div>
+    <div class="actions">
+      <button id="btn-apply" type="button" class="primary">Extrude Cylinder</button>
+    </div>
+  </aside>
+
+  <!-- 3D VIEWPORT CANVAS -->
+  <div id="canvas-container"></div>
+
+  <!-- TOP VIEWPORT BAR -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="file-picker-wrap">
+        <span>Import</span>
+        <input
+          type="file"
+          id="file-input-top"
+          accept=".stl,.step,.stp,model/stl,model/step,application/sla,application/vnd.ms-pki.stl,application/step,application/octet-stream,text/plain"
+          onchange="window.__knurlOnFileChange && window.__knurlOnFileChange(this)"
+        />
+      </div>
+      <button id="btn-grid-toggle" type="button" class="active-toggle" style="padding:10px 10px;" title="Toggle CAD Grid & Origin Planes">Grid</button>
+      <button id="btn-snap-toggle" type="button" class="active-toggle" style="padding:10px 10px;" title="Snap Sketch & Drag to Grid">Snap</button>
+      <button id="btn-wire-toggle" type="button" style="padding:10px 10px;" title="Toggle Wireframe Overlay">Wire</button>
+    </div>
+    <div class="pill" id="target-pill">
+      <span id="target-text">Sketch: Ø 25.0 mm Circle</span>
+      <button id="btn-reset-target" type="button" style="display:none; padding:2px 8px; font-size:11px; border-radius:8px;">Reset</button>
+    </div>
+    <button id="btn-export" type="button" class="primary" disabled>Export</button>
+  </div>
+
+  <!-- TOP-RIGHT INTERACTIVE VIEW CUBE -->
+  <div id="viewcube-box" title="Drag to spin view & grid; click face to snap"></div>
+  <div id="viewcube-caption">Drag Cube • Snap View</div>
+
+  <!-- STANDARD CAD VIEW SHORTCUTS -->
+  <div class="view-bar" id="view-bar">
+    <button type="button" data-view="iso">Iso</button>
+    <button type="button" data-view="top">Top</button>
+    <button type="button" data-view="front">Front</button>
+    <button type="button" data-view="right">Right</button>
+    <button type="button" data-view="fit">Fit</button>
+  </div>
+
+  <!-- LIVE SKETCH DIMENSION HUD -->
+  <div id="sketch-hud">Ø 25.0 mm (R 12.5 mm)</div>
+
+  <!-- COMPACT STATUS BAR FOR FILE FEEDBACK -->
+  <div id="status-toast"><span id="status-msg"></span></div>
+
+  <div id="export-modal">
+    <div class="modal-card">
+      <h3>Export CAD Model</h3>
+      <p id="export-modal-desc">Choose a format to export your solid geometry. Tap to download or share, or touch and hold to save.</p>
+      <div class="modal-actions">
+        <a id="export-direct-link" class="download-anchor" href="#" download="model_modified.stl">Download STL File (.stl)</a>
+        <button id="btn-export-step" type="button" class="primary">Download STEP File (.step)</button>
+        <button id="btn-copy-ascii" type="button">Copy ASCII STL to Clipboard</button>
+        <button id="btn-close-modal" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="delete-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:55; align-items:center; justify-content:center; padding:20px;">
+    <div class="modal-card">
+      <h3>Delete Object / Body</h3>
+      <p id="delete-modal-desc">Are you sure you want to delete this model/body? You can still restore it with Undo.</p>
+      <div class="modal-actions">
+        <button id="btn-confirm-delete" type="button" class="primary" style="background:#dc2626;">Delete</button>
+        <button id="btn-cancel-delete" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__pendingFile = null;
+    window.__knurlSetStatus = function(msg) {
+      const toast = document.getElementById('status-toast');
+      const el = document.getElementById('status-msg');
+      if (el) el.textContent = msg;
+      if (toast) toast.style.display = msg ? 'block' : 'none';
+    };
+    window.__knurlOnFileChange = function(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) {
+        window.__knurlSetStatus('No file returned by picker.');
+        return;
+      }
+      window.__knurlSetStatus('Selected: ' + file.name + ' (' + (file.size || 0) + ' bytes)');
+      if (typeof window.__knurlProcessFile === 'function') {
+        window.__knurlProcessFile(file, inputEl);
+      } else {
+        window.__pendingFile = { file: file, inputEl: inputEl };
+        window.__knurlSetStatus('Waiting for 3D engine to finish loading...');
+      }
+    };
+    window.addEventListener('error', function(ev) {
+      window.__knurlSetStatus('Error: ' + (ev.message || 'Unknown script error'));
+    });
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+    function setStatus(msg) {
+      if (window.__knurlSetStatus) window.__knurlSetStatus(msg);
+    }
+
+    // --- Scene Setup ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x13161c);
+
+    function getViewportSize() {
+      const rect = container.getBoundingClientRect();
+      return {
+        width: Math.max(1, rect.width || window.innerWidth),
+        height: Math.max(1, rect.height || window.innerHeight)
+      };
+    }
+
+    const initSize = getViewportSize();
+    const camera = new THREE.PerspectiveCamera(45, initSize.width / initSize.height, 0.1, 5000);
+    camera.position.set(45, 55, 65);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(initSize.width, initSize.height);
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 10, 0);
+    controls.update();
+
+    // --- CAD Reference Grid + 3 Orthogonal Origin Planes (XY, XZ, YZ) ---
+    const cadWorkspaceGroup = new THREE.Group();
+    scene.add(cadWorkspaceGroup);
+
+    function createPlaneCard(width, height, fillColor, edgeColor) {
+      const group = new THREE.Group();
+      const planeGeom = new THREE.PlaneGeometry(width, height);
+      const planeMat = new THREE.MeshBasicMaterial({
+        color: fillColor,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(planeGeom, planeMat);
+      group.add(mesh);
+
+      const edges = new THREE.EdgesGeometry(planeGeom);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: edgeColor,
+        transparent: true,
+        opacity: 0.65
+      });
+      group.add(new THREE.LineSegments(edges, lineMat));
+      return group;
+    }
+
+    function rebuildCadWorkspace(extent = 100) {
+      while (cadWorkspaceGroup.children.length > 0) {
+        const child = cadWorkspaceGroup.children[0];
+        child.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+            else obj.material.dispose();
+          }
+        });
+        cadWorkspaceGroup.remove(child);
+      }
+
+      const step = extent <= 60 ? 1 : (extent <= 240 ? 5 : 10);
+      const majorEvery = extent <= 60 ? 10 : (extent <= 240 ? 2 : 5);
+      const halfSpan = Math.ceil(extent / (step * majorEvery)) * (step * majorEvery);
+      const divisions = Math.max(10, Math.round((halfSpan * 2) / step));
+
+      const minorGrid = new THREE.GridHelper(halfSpan * 2, divisions, 0x2b3340, 0x1e242e);
+      cadWorkspaceGroup.add(minorGrid);
+
+      const majorDivisions = Math.max(2, Math.round(divisions / majorEvery));
+      const majorGrid = new THREE.GridHelper(halfSpan * 2, majorDivisions, 0x3d4859, 0x323b4a);
+      majorGrid.position.y = 0.005;
+      cadWorkspaceGroup.add(majorGrid);
+
+      const planeSize = Math.max(18, halfSpan * 0.42);
+
+      const xzPlane = createPlaneCard(planeSize, planeSize, 0x22c55e, 0x22c55e);
+      xzPlane.rotation.x = -Math.PI / 2;
+      xzPlane.position.y = 0.01;
+      cadWorkspaceGroup.add(xzPlane);
+
+      const xyPlane = createPlaneCard(planeSize, planeSize, 0x3b82f6, 0x3b82f6);
+      xyPlane.position.y = planeSize * 0.5;
+      cadWorkspaceGroup.add(xyPlane);
+
+      const yzPlane = createPlaneCard(planeSize, planeSize, 0xf97316, 0xf97316);
+      yzPlane.rotation.y = Math.PI / 2;
+      yzPlane.position.y = planeSize * 0.5;
+      cadWorkspaceGroup.add(yzPlane);
+
+      const axisLen = halfSpan;
+      const xGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-axisLen, 0.02, 0),
+        new THREE.Vector3(axisLen, 0.02, 0)
+      ]);
+      cadWorkspaceGroup.add(new THREE.Line(xGeom, new THREE.LineBasicMaterial({ color: 0xef4444 })));
+
+      const yGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, axisLen * 0.85, 0)
+      ]);
+      cadWorkspaceGroup.add(new THREE.Line(yGeom, new THREE.LineBasicMaterial({ color: 0x22c55e })));
+
+      const zGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0.02, -axisLen),
+        new THREE.Vector3(0, 0.02, axisLen)
+      ]);
+      cadWorkspaceGroup.add(new THREE.Line(zGeom, new THREE.LineBasicMaterial({ color: 0x3b82f6 })));
+    }
+
+    rebuildCadWorkspace(100);
+
+    document.getElementById('btn-grid-toggle').addEventListener('click', (e) => {
+      cadWorkspaceGroup.visible = !cadWorkspaceGroup.visible;
+      e.currentTarget.classList.toggle('active-toggle', cadWorkspaceGroup.visible);
+    });
+
+    // --- Studio Lighting ---
+    scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+    const dir1 = new THREE.DirectionalLight(0xffffff, 1.55);
+    dir1.position.set(60, 100, 80);
+    scene.add(dir1);
+    const dir2 = new THREE.DirectionalLight(0x9ec5ff, 0.75);
+    dir2.position.set(-70, -40, -60);
+    scene.add(dir2);
+    const dir3 = new THREE.DirectionalLight(0xffe7c2, 0.4);
+    dir3.position.set(0, -80, 60);
+    scene.add(dir3);
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xc2c9d4,
+      metalness: 0.72,
+      roughness: 0.28,
+      flatShading: true,
+      wireframe: false
+    });
+
+    document.getElementById('btn-wire-toggle').addEventListener('click', (e) => {
+      material.wireframe = !material.wireframe;
+      e.currentTarget.classList.toggle('active-toggle', material.wireframe);
+    });
+
+    // --- State ---
+    let originalGeometry = null;
+    let currentMesh = null;
+    let currentFileName = 'cad_part';
+    let selectedTriangleSet = null;
+    let detectedCylinder = null;
+    let cachedAdjacency = null;
+
+    let activeToolMode = 'sketch';
+
+    // Sketch & Extrude state
+    let sketchSubTool = 'circle'; // 'circle' | 'face' | 'orbit'
+    let sketchPlaneName = 'XZ';   // 'XZ' | 'XY' | 'YZ'
+    let snapToGrid = true;
+    let sketchState = {
+      active: true,
+      center: new THREE.Vector3(0, 0, 0),
+      diameter: 25.0
+    };
+    let extrudeDirection = 'positive'; // 'positive' | 'symmetric' | 'negative'
+    let extrudeSegments = 128;
+
+    // Knurl state
+    let selectedPattern = 'diamond-male';
+    let selectedProfile = 'ridge';
+    let selectedQuality = 'fine';
+    let selectedWrap = 'auto';
+
+    // Thread state
+    let selectedThreadForm = 'iso';
+    let selectedThreadHand = 'right';
+    let selectedThreadStarts = 1;
+    let selectedThreadQuality = 'fine';
+    let selectedThreadFit = 'external';
+
+    function updateBoundsReadout(geom) {
+      const el = document.getElementById('bbox-readout');
+      if (!el) return;
+      if (!geom || !geom.attributes || !geom.attributes.position || geom.attributes.position.count === 0) {
+        el.textContent = 'Bounds: Ready to create solid';
+        return;
+      }
+      geom.computeBoundingBox();
+      const s = new THREE.Vector3();
+      geom.boundingBox.getSize(s);
+      el.textContent = `W ${s.x.toFixed(1)} × H ${s.y.toFixed(1)} × D ${s.z.toFixed(1)} mm`;
+    }
+
+    // --- Global Project Undo / Redo History Stack ---
+    const historyStack = [];
+    let historyIndex = -1;
+    let isRestoringHistory = false;
+
+    function captureProjectSnapshot(label = '') {
+      const geomClone = (currentMesh && currentMesh.geometry)
+        ? currentMesh.geometry.clone()
+        : (originalGeometry ? originalGeometry.clone() : null);
+
+      return {
+        label,
+        geometry: geomClone,
+        fileName: currentFileName,
+        activeToolMode,
+        sketchSubTool,
+        sketchPlaneName,
+        snapToGrid,
+        extrudeDirection,
+        extrudeSegments,
+        sketch: {
+          active: sketchState.active,
+          center: sketchState.center.clone(),
+          diameter: sketchState.diameter
+        },
+        extrudeHeight: parseFloat(document.getElementById('extrude-height-input').value) || 40.0,
+        knurl: {
+          pattern: selectedPattern,
+          profile: selectedProfile,
+          quality: selectedQuality,
+          wrap: selectedWrap,
+          pitch: parseFloat(document.getElementById('pitch-slider').value) || 1.6,
+          depth: parseFloat(document.getElementById('depth-slider').value) || 0.65,
+          angle: parseInt(document.getElementById('angle-slider').value, 10) || 35,
+          fadeEdges: !!document.getElementById('chk-fade-edges').checked
+        },
+        thread: {
+          form: selectedThreadForm,
+          hand: selectedThreadHand,
+          starts: selectedThreadStarts,
+          quality: selectedThreadQuality,
+          fit: selectedThreadFit,
+          pitch: parseFloat(document.getElementById('thread-pitch-slider').value) || 2.0,
+          depth: parseFloat(document.getElementById('thread-depth-slider').value) || 1.1,
+          tolerance: parseFloat(document.getElementById('thread-tol-slider').value) || 0.0
+        },
+        cameraPos: camera.position.clone(),
+        controlsTarget: controls.target.clone()
+      };
+    }
+
+    function disposeSnapshot(snap) {
+      if (!snap) return;
+      if (snap.geometry) snap.geometry.dispose();
+    }
+
+    function syncHistoryButtons() {
+      const undoBtn = document.getElementById('btn-undo');
+      const redoBtn = document.getElementById('btn-redo');
+      const revertBtn = document.getElementById('btn-revert');
+      if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+      if (redoBtn) redoBtn.disabled = historyIndex >= historyStack.length - 1;
+      if (revertBtn) revertBtn.disabled = historyIndex <= 0;
+    }
+
+    function pushHistorySnapshot(geomOrLabel, labelMaybe = '') {
+      if (isRestoringHistory) return;
+      const label = typeof geomOrLabel === 'string' ? geomOrLabel : labelMaybe;
+      const snap = captureProjectSnapshot(label);
+
+      if (historyIndex < historyStack.length - 1) {
+        for (let i = historyIndex + 1; i < historyStack.length; i++) {
+          disposeSnapshot(historyStack[i]);
+        }
+        historyStack.splice(historyIndex + 1);
+      }
+
+      historyStack.push(snap);
+      historyIndex = historyStack.length - 1;
+      if (label) setStatus(label);
+      syncHistoryButtons();
+    }
+
+    function applyUiStateFromSnapshot(snap) {
+      currentFileName = snap.fileName || 'cad_part';
+      sketchSubTool = snap.sketchSubTool || 'circle';
+      sketchPlaneName = snap.sketchPlaneName || 'XZ';
+      snapToGrid = snap.snapToGrid !== undefined ? snap.snapToGrid : true;
+      extrudeDirection = snap.extrudeDirection || 'positive';
+      extrudeSegments = snap.extrudeSegments || 128;
+
+      if (snap.sketch) {
+        sketchState.active = !!snap.sketch.active;
+        sketchState.center.copy(snap.sketch.center || new THREE.Vector3(0, 0, 0));
+        sketchState.diameter = snap.sketch.diameter || 25.0;
+      }
+
+      const diamEl = document.getElementById('sketch-diameter-input');
+      const heightEl = document.getElementById('extrude-height-input');
+      if (diamEl) diamEl.value = sketchState.diameter.toFixed(1);
+      if (heightEl && snap.extrudeHeight !== undefined) {
+        heightEl.value = Number(snap.extrudeHeight).toFixed(1);
+      }
+
+      document.querySelectorAll('#sketch-tool-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.sketchTool === sketchSubTool);
+      });
+      document.querySelectorAll('#sketch-plane-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.plane === sketchPlaneName);
+      });
+      const planeBadge = document.getElementById('sketch-plane-badge');
+      if (planeBadge) planeBadge.textContent = `${sketchPlaneName} Plane`;
+
+      document.querySelectorAll('#extrude-dir-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.dir === extrudeDirection);
+      });
+      document.querySelectorAll('#extrude-segs-group button').forEach((b) => {
+        b.classList.toggle('active', parseInt(b.dataset.segs, 10) === extrudeSegments);
+      });
+
+      const snapBtn = document.getElementById('btn-snap-toggle');
+      if (snapBtn) snapBtn.classList.toggle('active-toggle', snapToGrid);
+
+      if (snap.knurl) {
+        selectedPattern = snap.knurl.pattern || 'diamond-male';
+        selectedProfile = snap.knurl.profile || 'ridge';
+        selectedQuality = snap.knurl.quality || 'fine';
+        selectedWrap = snap.knurl.wrap || 'auto';
+
+        document.querySelectorAll('#pattern-group button').forEach((b) => b.classList.toggle('active', b.dataset.pattern === selectedPattern));
+        document.querySelectorAll('#profile-group button').forEach((b) => b.classList.toggle('active', b.dataset.profile === selectedProfile));
+        document.querySelectorAll('#quality-group button').forEach((b) => b.classList.toggle('active', b.dataset.quality === selectedQuality));
+        document.querySelectorAll('#wrap-group button').forEach((b) => b.classList.toggle('active', b.dataset.wrap === selectedWrap));
+
+        const pSlider = document.getElementById('pitch-slider');
+        const dSlider = document.getElementById('depth-slider');
+        const aSlider = document.getElementById('angle-slider');
+        if (pSlider && snap.knurl.pitch !== undefined) {
+          pSlider.value = snap.knurl.pitch;
+          document.getElementById('pitch-val').textContent = `${Number(snap.knurl.pitch).toFixed(2)} mm`;
+        }
+        if (dSlider && snap.knurl.depth !== undefined) {
+          dSlider.value = snap.knurl.depth;
+          document.getElementById('depth-val').textContent = `${Number(snap.knurl.depth).toFixed(2)} mm`;
+        }
+        if (aSlider && snap.knurl.angle !== undefined) {
+          aSlider.value = snap.knurl.angle;
+          document.getElementById('angle-val').textContent = `${parseInt(snap.knurl.angle, 10)}°`;
+        }
+        const fadeChk = document.getElementById('chk-fade-edges');
+        if (fadeChk && snap.knurl.fadeEdges !== undefined) {
+          fadeChk.checked = !!snap.knurl.fadeEdges;
+        }
+      }
+
+      if (snap.thread) {
+        selectedThreadForm = snap.thread.form || 'iso';
+        selectedThreadHand = snap.thread.hand || 'right';
+        selectedThreadStarts = snap.thread.starts || 1;
+        selectedThreadQuality = snap.thread.quality || 'fine';
+        selectedThreadFit = snap.thread.fit || 'external';
+
+        document.querySelectorAll('#thread-form-group button').forEach((b) => b.classList.toggle('active', b.dataset.form === selectedThreadForm));
+        document.querySelectorAll('#thread-hand-group button[data-hand]').forEach((b) => b.classList.toggle('active', b.dataset.hand === selectedThreadHand));
+        const startsBtn = document.getElementById('btn-thread-starts');
+        if (startsBtn) {
+          startsBtn.textContent = `${selectedThreadStarts}-Start`;
+          startsBtn.classList.toggle('active', selectedThreadStarts > 1);
+        }
+        document.querySelectorAll('#thread-quality-group button').forEach((b) => b.classList.toggle('active', b.dataset.quality === selectedThreadQuality));
+        document.querySelectorAll('#thread-fit-group button').forEach((b) => b.classList.toggle('active', b.dataset.fit === selectedThreadFit));
+
+        const tpSlider = document.getElementById('thread-pitch-slider');
+        const tdSlider = document.getElementById('thread-depth-slider');
+        const ttSlider = document.getElementById('thread-tol-slider');
+        if (tpSlider && snap.thread.pitch !== undefined) {
+          tpSlider.value = snap.thread.pitch;
+          document.getElementById('thread-pitch-val').textContent = `${Number(snap.thread.pitch).toFixed(2)} mm`;
+        }
+        if (tdSlider && snap.thread.depth !== undefined) {
+          tdSlider.value = snap.thread.depth;
+          document.getElementById('thread-depth-val').textContent = `${Number(snap.thread.depth).toFixed(2)} mm`;
+        }
+        if (ttSlider && snap.thread.tolerance !== undefined) {
+          ttSlider.value = snap.thread.tolerance;
+          document.getElementById('thread-tol-val').textContent = `${Number(snap.thread.tolerance).toFixed(2)} mm`;
+        }
+      }
+
+      switchToolMode(snap.activeToolMode || 'sketch');
+    }
+
+    function syncDeleteButtonState() {
+      const delBtn = document.getElementById('btn-delete-body');
+      if (delBtn) delBtn.disabled = !currentMesh;
+    }
+
+    function openDeleteModalForCurrentBody() {
+      if (!currentMesh) return;
+      const delModal = document.getElementById('delete-modal');
+      const delDesc = document.getElementById('delete-modal-desc');
+      if (delDesc) {
+        delDesc.textContent = `Delete "${currentFileName}" from the workspace? You can Undo this anytime.`;
+      }
+      if (delModal) delModal.style.display = 'flex';
+    }
+
+    function clearActiveBodyForDelete() {
+      if (currentMesh) {
+        scene.remove(currentMesh);
+        if (currentMesh.geometry) currentMesh.geometry.dispose();
+        currentMesh = null;
+      }
+      originalGeometry = null;
+      cachedAdjacency = null;
+      selectedTriangleSet = null;
+      detectedCylinder = null;
+      clearSelectedFaceHighlight();
+      updateBoundsReadout(null);
+      document.getElementById('mesh-stats').textContent = 'No solid mesh yet';
+      document.getElementById('btn-export').disabled = true;
+      document.getElementById('btn-reset-target').style.display = 'none';
+      document.getElementById('target-text').textContent = sketchState.active
+        ? `Sketch: Ø ${sketchState.diameter.toFixed(1)} mm Circle`
+        : 'Sketch: Tap grid to draw';
+      syncDeleteButtonState();
+    }
+
+    function restoreHistoryAt(idx) {
+      if (idx < 0 || idx >= historyStack.length) return;
+      isRestoringHistory = true;
+      try {
+        historyIndex = idx;
+        const snap = historyStack[historyIndex];
+        applyUiStateFromSnapshot(snap);
+
+        if (snap.geometry) {
+          const restored = snap.geometry.clone();
+          originalGeometry = restored.clone();
+          cachedAdjacency = buildTriangleAdjacency(restored);
+          clearSelectedFaceHighlight();
+          selectedTriangleSet = null;
+          detectedCylinder = fitCylinderToRegion(
+            new Set(Array.from({ length: cachedAdjacency.triCount }, (_, i) => i)),
+            cachedAdjacency,
+            true
+          );
+          displayGeometry(restored);
+          document.getElementById('btn-export').disabled = false;
+        } else {
+          clearActiveBodyForDelete();
+        }
+
+        if (snap.cameraPos && snap.controlsTarget) {
+          camera.position.copy(snap.cameraPos);
+          controls.target.copy(snap.controlsTarget);
+          controls.update();
+        }
+        updateSketchVisuals();
+    pushHistorySnapshot('Project ready');
+        syncHistoryButtons();
+        if (snap.label) {
+          setStatus(`${idx < historyStack.length - 1 ? 'History' : 'Restored'}: ${snap.label}`);
+        }
+      } finally {
+        isRestoringHistory = false;
+      }
+    }
+
+    // --- Selected Face Highlight & Interactive Face Extrusion ---
+    let selectedFaceInfo = null;
+    let faceHighlightMesh = null;
+    let isDraggingFaceExtrude = false;
+    let faceDragStartScreen = { x: 0, y: 0 };
+    let faceDragBaseGeom = null;
+    let faceDragAxis = new THREE.Vector3(0, 1, 0);
+    let faceDragScreenDir = new THREE.Vector2(0, -1);
+
+    function clearSelectedFaceHighlight() {
+      selectedFaceInfo = null;
+      if (faceHighlightMesh) {
+        scene.remove(faceHighlightMesh);
+        if (faceHighlightMesh.geometry) faceHighlightMesh.geometry.dispose();
+        if (faceHighlightMesh.material) faceHighlightMesh.material.dispose();
+        faceHighlightMesh = null;
+      }
+      if (activeToolMode === 'sketch') {
+        document.getElementById('btn-apply').textContent = 'Extrude Cylinder';
+      }
+    }
+
+    function buildFaceHighlight(geom, triSet) {
+      if (faceHighlightMesh) {
+        scene.remove(faceHighlightMesh);
+        if (faceHighlightMesh.geometry) faceHighlightMesh.geometry.dispose();
+        if (faceHighlightMesh.material) faceHighlightMesh.material.dispose();
+        faceHighlightMesh = null;
+      }
+      if (!geom || !triSet || triSet.size === 0) return;
+
+      const posAttr = geom.attributes.position;
+      const verts = [];
+      for (const t of triSet) {
+        for (let k = 0; k < 3; k++) {
+          const idx = t * 3 + k;
+          if (idx < posAttr.count) {
+            verts.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
+          }
+        }
+      }
+      if (verts.length === 0) return;
+
+      const hlGeom = new THREE.BufferGeometry();
+      hlGeom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      hlGeom.computeVertexNormals();
+      const hlMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1
+      });
+      faceHighlightMesh = new THREE.Mesh(hlGeom, hlMat);
+      scene.add(faceHighlightMesh);
+    }
+
+    function selectFaceAtHit(hit) {
+      if (!hit || !currentMesh || !cachedAdjacency || hit.faceIndex === undefined) return null;
+      const seedTri = hit.faceIndex;
+      const triSet = selectConnectedRegion(seedTri, cachedAdjacency);
+      const normal = cachedAdjacency.normals[seedTri]
+        ? cachedAdjacency.normals[seedTri].clone().normalize()
+        : new THREE.Vector3(0, 1, 0);
+      const origin = hit.point.clone();
+
+      selectedFaceInfo = { faceIndex: seedTri, triSet, normal, origin };
+      selectedTriangleSet = triSet;
+      buildFaceHighlight(currentMesh.geometry, triSet);
+
+      const deg = (normal.y > 0.92) ? 'Top Cap' : (normal.y < -0.92 ? 'Bottom Cap' : 'Side Face');
+      document.getElementById('target-text').textContent = `Selected: ${deg} (${triSet.size} tris)`;
+      document.getElementById('btn-reset-target').style.display = 'inline-block';
+      return selectedFaceInfo;
+    }
+
+    function extrudeSelectedFaceAlongNormal(baseGeom, triSet, normalDir, distance) {
+      const srcPos = baseGeom.attributes.position;
+      const triCount = Math.floor(srcPos.count / 3);
+      const quantize = (x, y, z) =>
+        `${Math.round(x * 10000)}_${Math.round(y * 10000)}_${Math.round(z * 10000)}`;
+
+      const selectedVertKeys = new Set();
+      const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+      const sideWallTris = [];
+
+      for (let t = 0; t < triCount; t++) {
+        va.fromBufferAttribute(srcPos, t * 3);
+        vb.fromBufferAttribute(srcPos, t * 3 + 1);
+        vc.fromBufferAttribute(srcPos, t * 3 + 2);
+
+        if (triSet && triSet.has(t)) {
+          selectedVertKeys.add(quantize(va.x, va.y, va.z));
+          selectedVertKeys.add(quantize(vb.x, vb.y, vb.z));
+          selectedVertKeys.add(quantize(vc.x, vc.y, vc.z));
+        }
+      }
+
+      const edgeCount = new Map();
+      const edgePts = new Map();
+      if (triSet && triSet.size > 0 && triSet.size < triCount) {
+        const pts = [va, vb, vc];
+        for (const t of triSet) {
+          va.fromBufferAttribute(srcPos, t * 3);
+          vb.fromBufferAttribute(srcPos, t * 3 + 1);
+          vc.fromBufferAttribute(srcPos, t * 3 + 2);
+          for (let e = 0; e < 3; e++) {
+            const p1 = pts[e];
+            const p2 = pts[(e + 1) % 3];
+            const k1 = quantize(p1.x, p1.y, p1.z);
+            const k2 = quantize(p2.x, p2.y, p2.z);
+            const eKey = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+            edgeCount.set(eKey, (edgeCount.get(eKey) || 0) + 1);
+            edgePts.set(eKey, [p1.clone(), p2.clone()]);
+          }
+        }
+        for (const [eKey, cnt] of edgeCount.entries()) {
+          if (cnt === 1) {
+            const [p1, p2] = edgePts.get(eKey);
+            const p1Top = p1.clone().addScaledVector(normalDir, distance);
+            const p2Top = p2.clone().addScaledVector(normalDir, distance);
+            sideWallTris.push([p1, p2, p2Top], [p1, p2Top, p1Top]);
+          }
+        }
+      }
+
+      const out = [];
+      const moveIfSelected = (p) => {
+        const outP = p.clone();
+        if (!triSet || selectedVertKeys.has(quantize(p.x, p.y, p.z))) {
+          outP.addScaledVector(normalDir, distance);
+        }
+        return outP;
+      };
+
+      for (let t = 0; t < triCount; t++) {
+        va.fromBufferAttribute(srcPos, t * 3);
+        vb.fromBufferAttribute(srcPos, t * 3 + 1);
+        vc.fromBufferAttribute(srcPos, t * 3 + 2);
+        const m0 = moveIfSelected(va);
+        const m1 = moveIfSelected(vb);
+        const m2 = moveIfSelected(vc);
+        out.push(m0.x, m0.y, m0.z, m1.x, m1.y, m1.z, m2.x, m2.y, m2.z);
+      }
+
+      for (const [s0, s1, s2] of sideWallTris) {
+        out.push(s0.x, s0.y, s0.z, s1.x, s1.y, s1.z, s2.x, s2.y, s2.z);
+      }
+
+      const newGeom = new THREE.BufferGeometry();
+      newGeom.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+      newGeom.computeVertexNormals();
+      newGeom.computeBoundingBox();
+      return newGeom;
+    }
+
+    function computeScreenAxisVector(worldPt, worldDir) {
+      const p0 = worldPt.clone().project(camera);
+      const p1 = worldPt.clone().add(worldDir).project(camera);
+      const rect = renderer.domElement.getBoundingClientRect();
+      const dx = (p1.x - p0.x) * rect.width * 0.5;
+      const dy = -(p1.y - p0.y) * rect.height * 0.5;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-4) return new THREE.Vector2(0, -1);
+      return new THREE.Vector2(dx / len, dy / len);
+    }
+
+    // --- 2D CAD Sketch Group ---
+    const sketchGroup = new THREE.Group();
+    scene.add(sketchGroup);
+    const sketchHud = document.getElementById('sketch-hud');
+
+    function getSketchPlaneBasis(planeName) {
+      if (planeName === 'XY') {
+        return {
+          normal: new THREE.Vector3(0, 0, 1),
+          uAxis: new THREE.Vector3(1, 0, 0),
+          vAxis: new THREE.Vector3(0, 1, 0),
+          planeConstant: 0
+        };
+      }
+      if (planeName === 'YZ') {
+        return {
+          normal: new THREE.Vector3(1, 0, 0),
+          uAxis: new THREE.Vector3(0, 0, 1),
+          vAxis: new THREE.Vector3(0, 1, 0),
+          planeConstant: 0
+        };
+      }
+      return {
+        normal: new THREE.Vector3(0, 1, 0),
+        uAxis: new THREE.Vector3(1, 0, 0),
+        vAxis: new THREE.Vector3(0, 0, 1),
+        planeConstant: 0
+      };
+    }
+
+    function snapPointOnPlane(pt, planeName) {
+      if (!snapToGrid) return pt.clone();
+      const snapped = pt.clone();
+      if (planeName === 'XZ') {
+        snapped.x = Math.round(snapped.x);
+        snapped.y = 0;
+        snapped.z = Math.round(snapped.z);
+      } else if (planeName === 'XY') {
+        snapped.x = Math.round(snapped.x);
+        snapped.y = Math.round(snapped.y);
+        snapped.z = 0;
+      } else {
+        snapped.x = 0;
+        snapped.y = Math.round(snapped.y);
+        snapped.z = Math.round(snapped.z);
+      }
+      return snapped;
+    }
+
+    function updateSketchVisuals() {
+      while (sketchGroup.children.length > 0) {
+        const obj = sketchGroup.children[0];
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+        sketchGroup.remove(obj);
+      }
+
+      if (!sketchState.active || sketchState.diameter <= 0.05) {
+        sketchHud.style.display = 'none';
+        return;
+      }
+
+      const basis = getSketchPlaneBasis(sketchPlaneName);
+      const radius = sketchState.diameter * 0.5;
+      const c = sketchState.center.clone().addScaledVector(basis.normal, 0.04);
+
+      const discGeom = new THREE.CircleGeometry(radius, 96);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const discMesh = new THREE.Mesh(discGeom, discMat);
+      const rotMatrix = new THREE.Matrix4().makeBasis(basis.uAxis, basis.vAxis, basis.normal);
+      discMesh.quaternion.setFromRotationMatrix(rotMatrix);
+      discMesh.position.copy(c);
+      sketchGroup.add(discMesh);
+
+      const segs = 128;
+      const ringPts = [];
+      for (let i = 0; i <= segs; i++) {
+        const theta = (i / segs) * Math.PI * 2;
+        const p = c.clone()
+          .addScaledVector(basis.uAxis, Math.cos(theta) * radius)
+          .addScaledVector(basis.vAxis, Math.sin(theta) * radius);
+        ringPts.push(p);
+      }
+      const ringGeom = new THREE.BufferGeometry().setFromPoints(ringPts);
+      sketchGroup.add(new THREE.Line(ringGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
+
+      const dStart = c.clone().addScaledVector(basis.uAxis, -radius);
+      const dEnd = c.clone().addScaledVector(basis.uAxis, radius);
+      sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([dStart, dEnd]), new THREE.LineBasicMaterial({ color: 0xfbbf24 })));
+
+      const crossSize = Math.min(2.5, Math.max(0.8, radius * 0.16));
+      const crossMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+      sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+        c.clone().addScaledVector(basis.uAxis, -crossSize),
+        c.clone().addScaledVector(basis.uAxis, crossSize)
+      ]), crossMat));
+      sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+        c.clone().addScaledVector(basis.vAxis, -crossSize),
+        c.clone().addScaledVector(basis.vAxis, crossSize)
+      ]), crossMat));
+
+      const heightVal = parseFloat(document.getElementById('extrude-height-input').value);
+      if (activeToolMode === 'sketch' && Number.isFinite(heightVal) && heightVal > 0.1) {
+        const ghostGeom = new THREE.CylinderGeometry(radius, radius, heightVal, 32, 1, true);
+        const alignQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), basis.normal);
+        ghostGeom.applyQuaternion(alignQuat);
+
+        let axialShift = heightVal * 0.5;
+        if (extrudeDirection === 'symmetric') axialShift = 0;
+        else if (extrudeDirection === 'negative') axialShift = -heightVal * 0.5;
+
+        const ghostCenter = sketchState.center.clone().addScaledVector(basis.normal, axialShift);
+        const ghostEdges = new THREE.EdgesGeometry(ghostGeom, 25);
+        const ghostLine = new THREE.LineSegments(
+          ghostEdges,
+          new THREE.LineBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.45 })
+        );
+        ghostLine.position.copy(ghostCenter);
+        sketchGroup.add(ghostLine);
+        ghostGeom.dispose();
+      }
+
+      if (activeToolMode === 'sketch') {
+        sketchHud.textContent = `Ø ${sketchState.diameter.toFixed(1)} mm  •  Height ${Math.max(0.5, heightVal || 40).toFixed(1)} mm`;
+        sketchHud.style.display = 'block';
+        document.getElementById('target-text').textContent = `Sketch: Ø ${sketchState.diameter.toFixed(1)} mm Circle`;
+      }
+    }
+
+    function commitSolidGeometry(geom, fileBaseName, statusText) {
+      let cleanGeom = geom;
+      if (cleanGeom.index) cleanGeom = cleanGeom.toNonIndexed();
+      cleanGeom.computeVertexNormals();
+      cleanGeom.computeBoundingBox();
+
+      const size = new THREE.Vector3();
+      cleanGeom.boundingBox.getSize(size);
+      const maxSpan = Math.max(size.x, size.y, size.z, 20);
+      rebuildCadWorkspace(maxSpan * 2.2);
+
+      if (fileBaseName) currentFileName = fileBaseName;
+      originalGeometry = cleanGeom.clone();
+      cachedAdjacency = buildTriangleAdjacency(originalGeometry);
+      selectedTriangleSet = null;
+      detectedCylinder = fitCylinderToRegion(
+        new Set(Array.from({ length: cachedAdjacency.triCount }, (_, i) => i)),
+        cachedAdjacency,
+        true
+      );
+
+      displayGeometry(cleanGeom);
+      updateSketchVisuals();
+      clearSelectedFaceHighlight();
+      pushHistorySnapshot(originalGeometry, statusText);
+      document.getElementById('btn-export').disabled = false;
+      document.getElementById('btn-reset-target').style.display = 'none';
+    }
+
+    function buildExtrudedCylinderGeometry(center, diameter, height, planeName, direction, radialSegments) {
+      const radius = Math.max(0.25, diameter * 0.5);
+      const h = Math.max(0.5, height);
+      const segs = Math.max(24, radialSegments);
+      const heightSegs = Math.max(12, Math.min(96, Math.round(h / 1.5)));
+
+      let geom = new THREE.CylinderGeometry(radius, radius, h, segs, heightSegs, false);
+      if (geom.index) geom = geom.toNonIndexed();
+
+      const basis = getSketchPlaneBasis(planeName);
+      const alignQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), basis.normal);
+      geom.applyQuaternion(alignQuat);
+
+      let axialShift = h * 0.5;
+      if (direction === 'symmetric') axialShift = 0;
+      else if (direction === 'negative') axialShift = -h * 0.5;
+
+      const worldCenter = center.clone().addScaledVector(basis.normal, axialShift);
+      geom.translate(worldCenter.x, worldCenter.y, worldCenter.z);
+      geom.computeVertexNormals();
+      geom.computeBoundingBox();
+      return geom;
+    }
+
+    function executeExtrude() {
+      const diamInput = document.getElementById('sketch-diameter-input');
+      const heightInput = document.getElementById('extrude-height-input');
+      const diameter = Math.max(0.5, parseFloat(diamInput.value) || sketchState.diameter || 25);
+      const height = Math.max(0.5, parseFloat(heightInput.value) || 40);
+
+      sketchState.active = true;
+      sketchState.diameter = diameter;
+      diamInput.value = diameter.toFixed(1);
+      heightInput.value = height.toFixed(1);
+
+      const geom = buildExtrudedCylinderGeometry(
+        sketchState.center,
+        diameter,
+        height,
+        sketchPlaneName,
+        extrudeDirection,
+        extrudeSegments
+      );
+
+      commitSolidGeometry(
+        geom,
+        `cylinder_D${diameter.toFixed(0)}xH${height.toFixed(0)}`,
+        `Extruded Ø ${diameter.toFixed(1)} mm × ${height.toFixed(1)} mm cylinder`
+      );
+    }
+
+    // --- Basic CAD Primitive Generators (Box & Hollow Tube) ---
+    function buildHollowTubeGeometry(outerDiameter, innerDiameter, height, radialSegments) {
+      const rOut = Math.max(1.0, outerDiameter * 0.5);
+      const rIn = Math.max(0.25, Math.min(rOut - 0.35, innerDiameter * 0.5));
+      const h = Math.max(0.5, height);
+      const segs = Math.max(32, radialSegments);
+
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+
+      const extrudeGeom = new THREE.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: false,
+        curveSegments: segs
+      });
+      // Rotate so extrusion depth runs along +Y from Y=0 to Y=h
+      extrudeGeom.rotateX(-Math.PI / 2);
+      extrudeGeom.computeVertexNormals();
+      return extrudeGeom.toNonIndexed();
+    }
+
+    document.getElementById('btn-add-box').addEventListener('click', () => {
+      const boxGeom = new THREE.BoxGeometry(30, 20, 30, 4, 4, 4).toNonIndexed();
+      boxGeom.translate(0, 10, 0);
+      commitSolidGeometry(boxGeom, 'cad_box_30x20x30', 'Created 30×20×30 mm CAD Box');
+    });
+
+    document.getElementById('btn-add-tube').addEventListener('click', () => {
+      const od = Math.max(4.0, parseFloat(document.getElementById('sketch-diameter-input').value) || 25.0);
+      const id = od * 0.55;
+      const h = Math.max(2.0, parseFloat(document.getElementById('extrude-height-input').value) || 40.0);
+      const tubeGeom = buildHollowTubeGeometry(od, id, h, extrudeSegments);
+      commitSolidGeometry(tubeGeom, `tube_OD${od.toFixed(0)}_ID${id.toFixed(0)}`, `Created Ø ${od.toFixed(1)} / Ø ${id.toFixed(1)} mm Tube`);
+    });
+
+    // --- Basic CAD Transform Helpers (Translate, Rotate 90°, Mirror X) ---
+    function transformCurrentSolid(transformFn, statusMsg) {
+      if (!currentMesh || !currentMesh.geometry) {
+        setStatus('Create or import a solid first before transforming.');
+        return;
+      }
+      const nextGeom = currentMesh.geometry.clone();
+      transformFn(nextGeom);
+      commitSolidGeometry(nextGeom, null, statusMsg);
+    }
+
+    document.getElementById('btn-move-x').addEventListener('click', () => {
+      transformCurrentSolid((g) => g.translate(5, 0, 0), 'Translated +5.0 mm along X');
+    });
+    document.getElementById('btn-move-y').addEventListener('click', () => {
+      transformCurrentSolid((g) => g.translate(0, 5, 0), 'Translated +5.0 mm along Y');
+    });
+    document.getElementById('btn-move-z').addEventListener('click', () => {
+      transformCurrentSolid((g) => g.translate(0, 0, 5), 'Translated +5.0 mm along Z');
+    });
+    document.getElementById('btn-rot-90').addEventListener('click', () => {
+      transformCurrentSolid((g) => g.rotateY(Math.PI * 0.5), 'Rotated 90° around Y axis');
+    });
+    document.getElementById('btn-mirror-x').addEventListener('click', () => {
+      transformCurrentSolid((g) => {
+        g.scale(-1, 1, 1);
+      }, 'Mirrored across YZ plane (flip X)');
+    });
+
+    // --- Standard CAD Camera Viewpoints ---
+    document.querySelectorAll('#view-bar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const view = btn.dataset.view;
+        const target = controls.target.clone();
+        let dist = camera.position.distanceTo(target);
+        if (currentMesh && currentMesh.geometry) {
+          currentMesh.geometry.computeBoundingSphere();
+          const r = (currentMesh.geometry.boundingSphere && currentMesh.geometry.boundingSphere.radius) || 25;
+          dist = Math.max(25, r * 2.4);
+          if (view === 'fit') {
+            fitCameraToGeometry(currentMesh.geometry);
+            return;
+          }
+        }
+        if (view === 'top') {
+          camera.position.set(target.x, target.y + dist, target.z + 0.01);
+        } else if (view === 'front') {
+          camera.position.set(target.x, target.y, target.z + dist);
+        } else if (view === 'right') {
+          camera.position.set(target.x + dist, target.y, target.z);
+        } else {
+          camera.position.set(target.x + dist * 0.72, target.y + dist * 0.65, target.z + dist * 0.72);
+        }
+        controls.update();
+      });
+    });
+
+    // --- Mesh Adjacency & Cylindrical Surface Analysis ---
+    function buildTriangleAdjacency(geom) {
+      const pos = geom.attributes.position;
+      const triCount = Math.floor(pos.count / 3);
+      const edgeMap = new Map();
+      const adj = Array.from({ length: triCount }, () => []);
+      const normals = new Array(triCount);
+      const centroids = new Array(triCount);
+
+      const quantize = (x, y, z) =>
+        `${Math.round(x * 10000)}_${Math.round(y * 10000)}_${Math.round(z * 10000)}`;
+
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+
+      for (let t = 0; t < triCount; t++) {
+        a.fromBufferAttribute(pos, t * 3);
+        b.fromBufferAttribute(pos, t * 3 + 1);
+        c.fromBufferAttribute(pos, t * 3 + 2);
+
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        normals[t] = new THREE.Vector3().crossVectors(ab, ac).normalize();
+        centroids[t] = new THREE.Vector3().add(a).add(b).add(c).multiplyScalar(1 / 3);
+
+        const keys = [
+          quantize(a.x, a.y, a.z),
+          quantize(b.x, b.y, b.z),
+          quantize(c.x, c.y, c.z)
+        ];
+
+        for (let e = 0; e < 3; e++) {
+          const k1 = keys[e];
+          const k2 = keys[(e + 1) % 3];
+          const edgeKey = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+          if (edgeMap.has(edgeKey)) {
+            const other = edgeMap.get(edgeKey);
+            adj[t].push(other);
+            adj[other].push(t);
+          } else {
+            edgeMap.set(edgeKey, t);
+          }
+        }
+      }
+      return { triCount, adj, normals, centroids };
+    }
+
+    function selectConnectedRegion(seedTri, adjacencyData) {
+      const { adj, normals } = adjacencyData;
+      const visited = new Set([seedTri]);
+      const queue = [seedTri];
+      const minCosAngle = Math.cos((32 * Math.PI) / 180);
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        const nCurr = normals[curr];
+        for (const next of adj[curr]) {
+          if (!visited.has(next) && nCurr.dot(normals[next]) >= minCosAngle) {
+            visited.add(next);
+            queue.push(next);
+          }
+        }
+      }
+      return visited;
+    }
+
+    function estimateCylinderAxis(indices, normals) {
+      const axisVotes = [];
+      const stride = Math.max(1, Math.floor(indices.length / 36));
+      const sampled = [];
+      for (let i = 0; i < indices.length; i += stride) sampled.push(indices[i]);
+
+      for (let i = 0; i < sampled.length; i++) {
+        for (let j = i + 1; j < sampled.length; j++) {
+          const n1 = normals[sampled[i]];
+          const n2 = normals[sampled[j]];
+          const cross = new THREE.Vector3().crossVectors(n1, n2);
+          const len = cross.length();
+          if (len > 0.15) {
+            cross.divideScalar(len);
+            if (axisVotes.length > 0 && cross.dot(axisVotes[0]) < 0) cross.negate();
+            axisVotes.push(cross);
+          }
+        }
+      }
+
+      if (axisVotes.length < 2) return null;
+      const sum = new THREE.Vector3();
+      for (const v of axisVotes) sum.add(v);
+      if (sum.lengthSq() < 1e-6) return null;
+      return sum.normalize();
+    }
+
+    function fitCylinderToRegion(triSet, adjacencyData, allowSubExtract = false) {
+      const { normals, centroids } = adjacencyData;
+      const indices = Array.from(triSet);
+      if (indices.length < 6) return null;
+
+      const axis = estimateCylinderAxis(indices, normals);
+      if (!axis) return null;
+
+      const sideIndices = indices.filter((idx) => Math.abs(normals[idx].dot(axis)) < 0.25);
+      if (sideIndices.length < 6) return null;
+      if (!allowSubExtract && sideIndices.length / indices.length < 0.75) return null;
+
+      const tmpUp = Math.abs(axis.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+      const uAxis = new THREE.Vector3().crossVectors(tmpUp, axis).normalize();
+      const vAxis = new THREE.Vector3().crossVectors(axis, uAxis).normalize();
+
+      let cx = 0, cy = 0, validPairs = 0;
+      const step = Math.max(1, Math.floor(sideIndices.length / 40));
+
+      for (let i = 0; i < sideIndices.length; i += step) {
+        for (let j = i + step; j < sideIndices.length; j += step) {
+          const p1 = centroids[sideIndices[i]], n1 = normals[sideIndices[i]];
+          const p2 = centroids[sideIndices[j]], n2 = normals[sideIndices[j]];
+
+          const x1 = p1.dot(uAxis), y1 = p1.dot(vAxis);
+          const dx1 = n1.dot(uAxis), dy1 = n1.dot(vAxis);
+          const x2 = p2.dot(uAxis), y2 = p2.dot(vAxis);
+          const dx2 = n2.dot(uAxis), dy2 = n2.dot(vAxis);
+
+          const denom = dx1 * dy2 - dy1 * dx2;
+          if (Math.abs(denom) > 0.25) {
+            const t = ((x2 - x1) * dy2 - (y2 - y1) * dx2) / denom;
+            cx += x1 + t * dx1;
+            cy += y1 + t * dy1;
+            validPairs++;
+          }
+        }
+      }
+
+      if (validPairs === 0) return null;
+      cx /= validPairs;
+      cy /= validPairs;
+
+      const center = new THREE.Vector3()
+        .addScaledVector(uAxis, cx)
+        .addScaledVector(vAxis, cy);
+
+      let rSum = 0;
+      const radii = [];
+      let inwardNormalDotSum = 0;
+      for (const idx of sideIndices) {
+        const rel = centroids[idx].clone().sub(center);
+        const radialVec = rel.addScaledVector(axis, -rel.dot(axis));
+        const r = radialVec.length();
+        radii.push(r);
+        rSum += r;
+        if (r > 1e-5) {
+          inwardNormalDotSum += normals[idx].dot(radialVec.clone().divideScalar(r));
+        }
+      }
+      const meanRadius = rSum / radii.length;
+      if (meanRadius < 0.2) return null;
+
+      let variance = 0;
+      for (const r of radii) variance += Math.pow(r - meanRadius, 2);
+      const stdDev = Math.sqrt(variance / radii.length);
+      if (!allowSubExtract && stdDev / meanRadius > 0.12) return null;
+
+      const isInternalBore = inwardNormalDotSum < 0;
+      return { axis, center, radius: meanRadius, uAxis, vAxis, isInternalBore };
+    }
+
+    // --- Interactive Pointer Handling ---
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const sketchRayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const sketchHitPoint = new THREE.Vector3();
+
+    let pointerDownPos = { x: 0, y: 0 };
+    let isDrawingCircle = false;
+
+    function getPlaneIntersection(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const basis = getSketchPlaneBasis(sketchPlaneName);
+      sketchRayPlane.setFromNormalAndCoplanarPoint(basis.normal, new THREE.Vector3(0, 0, 0));
+      if (raycaster.ray.intersectPlane(sketchRayPlane, sketchHitPoint)) {
+        return sketchHitPoint.clone();
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+
+      if (activeToolMode === 'sketch' && sketchSubTool === 'circle') {
+        const hit = getPlaneIntersection(e.clientX, e.clientY);
+        if (hit) {
+          isDrawingCircle = true;
+          controls.enabled = false;
+          sketchState.active = true;
+          sketchState.center = snapPointOnPlane(hit, sketchPlaneName);
+          updateSketchVisuals();
+        }
+        return;
+      }
+
+      if (currentMesh && cachedAdjacency && selectedFaceInfo && sketchSubTool !== 'orbit') {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(currentMesh);
+        if (hits.length > 0 && hits[0].faceIndex !== undefined && selectedFaceInfo.triSet.has(hits[0].faceIndex)) {
+          isDraggingFaceExtrude = true;
+          controls.enabled = false;
+          faceDragStartScreen = { x: e.clientX, y: e.clientY };
+          faceDragBaseGeom = currentMesh.geometry.clone();
+          faceDragAxis = selectedFaceInfo.normal.clone().normalize();
+          faceDragScreenDir = computeScreenAxisVector(hits[0].point, faceDragAxis);
+          sketchHud.textContent = 'Drag to extrude face: 0.0 mm';
+          sketchHud.style.display = 'block';
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (isDrawingCircle) {
+        const hit = getPlaneIntersection(e.clientX, e.clientY);
+        if (!hit) return;
+
+        const rawRadius = hit.distanceTo(sketchState.center);
+        if (rawRadius > 0.25) {
+          const snappedRadius = snapToGrid ? Math.round(rawRadius * 2) / 2 : rawRadius;
+          const newDiameter = Math.max(0.5, snappedRadius * 2);
+          sketchState.diameter = newDiameter;
+          document.getElementById('sketch-diameter-input').value = newDiameter.toFixed(1);
+          updateSketchVisuals();
+        }
+        return;
+      }
+
+      if (isDraggingFaceExtrude && faceDragBaseGeom && selectedFaceInfo) {
+        const dx = e.clientX - faceDragStartScreen.x;
+        const dy = e.clientY - faceDragStartScreen.y;
+        const projPx = dx * faceDragScreenDir.x + dy * faceDragScreenDir.y;
+        let distMm = projPx * 0.25;
+        if (snapToGrid) {
+          distMm = Math.round(distMm * 2) / 2;
+        }
+        const extruded = extrudeSelectedFaceAlongNormal(
+          faceDragBaseGeom,
+          selectedFaceInfo.triSet,
+          faceDragAxis,
+          distMm
+        );
+        displayGeometry(extruded);
+        buildFaceHighlight(extruded, selectedFaceInfo.triSet);
+        sketchHud.textContent = `Face Extrude: ${distMm >= 0 ? '+' : ''}${distMm.toFixed(1)} mm`;
+        sketchHud.style.display = 'block';
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (isDrawingCircle) {
+        isDrawingCircle = false;
+        controls.enabled = true;
+        updateSketchVisuals();
+        return;
+      }
+
+      if (isDraggingFaceExtrude) {
+        isDraggingFaceExtrude = false;
+        controls.enabled = true;
+        if (currentMesh && currentMesh.geometry) {
+          const finalGeom = currentMesh.geometry.clone();
+          originalGeometry = finalGeom.clone();
+          cachedAdjacency = buildTriangleAdjacency(originalGeometry);
+          detectedCylinder = fitCylinderToRegion(
+            new Set(Array.from({ length: cachedAdjacency.triCount }, (_, i) => i)),
+            cachedAdjacency,
+            true
+          );
+          pushHistorySnapshot(originalGeometry, 'Extruded selected face');
+          buildFaceHighlight(finalGeom, selectedFaceInfo ? selectedFaceInfo.triSet : null);
+        }
+        if (faceDragBaseGeom) {
+          faceDragBaseGeom.dispose();
+          faceDragBaseGeom = null;
+        }
+        sketchHud.style.display = 'none';
+        return;
+      }
+
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6 || !currentMesh || !cachedAdjacency) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObject(currentMesh);
+      if (hits.length > 0 && hits[0].faceIndex !== undefined) {
+        const nowTs = Date.now();
+        if (
+          window.__lastBodyTapTime &&
+          nowTs - window.__lastBodyTapTime < 360 &&
+          window.__lastBodyTapPos &&
+          Math.hypot(e.clientX - window.__lastBodyTapPos.x, e.clientY - window.__lastBodyTapPos.y) < 24
+        ) {
+          window.__lastBodyTapTime = 0;
+          openDeleteModalForCurrentBody();
+          return;
+        }
+        window.__lastBodyTapTime = nowTs;
+        window.__lastBodyTapPos = { x: e.clientX, y: e.clientY };
+
+        const info = selectFaceAtHit(hits[0]);
+        detectedCylinder = fitCylinderToRegion(selectedTriangleSet, cachedAdjacency, false);
+
+        if (detectedCylinder && detectedCylinder.isInternalBore) {
+          setThreadFitSelection('internal');
+        } else if (detectedCylinder) {
+          setThreadFitSelection('external');
+        }
+
+        if (activeToolMode === 'sketch' && info) {
+          document.getElementById('btn-apply').textContent = 'Extrude Selected Face';
+          document.getElementById('sketch-hint').textContent = 'Face selected! Drag the face outward to extrude or tap Extrude Selected Face.';
+        } else {
+          const label = detectedCylinder
+            ? `${detectedCylinder.isInternalBore ? 'Bore' : 'Cylinder'} Ø ${(detectedCylinder.radius * 2).toFixed(1)} mm`
+            : `Surface (${selectedTriangleSet.size} tris)`;
+          document.getElementById('target-text').textContent = label;
+        }
+        document.getElementById('btn-reset-target').style.display = 'inline-block';
+      }
+    });
+
+    document.getElementById('btn-reset-target').addEventListener('click', () => {
+      selectedTriangleSet = null;
+      clearSelectedFaceHighlight();
+      detectedCylinder = cachedAdjacency
+        ? fitCylinderToRegion(
+            new Set(Array.from({ length: cachedAdjacency.triCount }, (_, i) => i)),
+            cachedAdjacency,
+            true
+          )
+        : null;
+      document.getElementById('target-text').textContent = detectedCylinder
+        ? `Cylinder Ø ${(detectedCylinder.radius * 2).toFixed(1)} mm`
+        : 'Target: Entire Object';
+      document.getElementById('btn-reset-target').style.display = 'none';
+    });
+
+    // --- Import STL & STEP ---
+    function parseStepToBufferGeometry(stepText) {
+      if (!stepText || !/ISO-10303-21/i.test(stepText)) {
+        throw new Error('Invalid STEP file: missing ISO-10303-21 header.');
+      }
+      const dataMatch = stepText.match(/DATA;([\s\S]*?)ENDSEC;/i);
+      const dataSection = dataMatch ? dataMatch[1] : stepText;
+
+      // Strip comments /* ... */ and normalize whitespace
+      const cleaned = dataSection.replace(/\/\*[\s\S]*?\*\//g, ' ');
+      const stmtRegex = /#(\d+)\s*=\s*([^;]+);/g;
+      const entities = new Map();
+      let m;
+      while ((m = stmtRegex.exec(cleaned)) !== null) {
+        entities.set(Number(m[1]), m[2].trim());
+      }
+
+      const points = new Map();
+      const vertexPoints = new Map();
+      const edgeCurves = new Map();
+      const orientedEdges = new Map();
+      const edgeLoops = new Map();
+      const polyLoops = new Map();
+      const faceBounds = new Map();
+      const faces = new Map();
+      const shells = new Map();
+
+      const parsePoint = (raw) => {
+        const tupleMatch = raw.match(/CARTESIAN_POINT\s*\([^,]*,\s*\(\s*([^)]+)\s*\)\s*\)/i);
+        if (!tupleMatch) return null;
+        const parts = tupleMatch[1].split(',').map((v) => parseFloat(v.trim()));
+        if (parts.length >= 3 && parts.every((n) => Number.isFinite(n))) {
+          return new THREE.Vector3(parts[0], parts[1], parts[2]);
+        }
+        return null;
+      };
+
+      const extractRefs = (str) => [...str.matchAll(/#(\d+)/g)].map((x) => Number(x[1]));
+
+      for (const [id, expr] of entities.entries()) {
+        if (/^CARTESIAN_POINT\s*\(/i.test(expr)) {
+          const pt = parsePoint(expr);
+          if (pt) points.set(id, pt);
+        } else if (/^VERTEX_POINT\s*\(/i.test(expr)) {
+          const refs = extractRefs(expr);
+          if (refs.length >= 1) vertexPoints.set(id, refs[0]);
+        } else if (/^EDGE_CURVE\s*\(/i.test(expr)) {
+          const refs = extractRefs(expr);
+          if (refs.length >= 2) edgeCurves.set(id, { vStart: refs[0], vEnd: refs[1] });
+        } else if (/^ORIENTED_EDGE\s*\(/i.test(expr)) {
+          const refs = extractRefs(expr);
+          const dirMatch = expr.match(/\.(T|F)\.\s*$/i);
+          if (refs.length >= 1) {
+            orientedEdges.set(id, {
+              edgeId: refs[refs.length - 1],
+              forward: dirMatch ? dirMatch[1].toUpperCase() === 'T' : true
+            });
+          }
+        } else if (/^EDGE_LOOP\s*\(/i.test(expr)) {
+          const listMatch = expr.match(/\(\s*(#[\d,\s#]+)\s*\)/);
+          if (listMatch) {
+            edgeLoops.set(id, extractRefs(listMatch[1]));
+          }
+        } else if (/^POLY_LOOP\s*\(/i.test(expr)) {
+          const listMatch = expr.match(/\(\s*(#[\d,\s#]+)\s*\)/);
+          if (listMatch) {
+            polyLoops.set(id, extractRefs(listMatch[1]));
+          }
+        } else if (/^FACE_(?:OUTER_)?BOUND\s*\(/i.test(expr)) {
+          const refs = extractRefs(expr);
+          if (refs.length >= 1) faceBounds.set(id, refs[0]);
+        } else if (/^(?:ADVANCED_FACE|FACE_SURFACE|FACE)\s*\(/i.test(expr)) {
+          const listMatch = expr.match(/\(\s*(#[\d,\s#]+)\s*\)/);
+          if (listMatch) {
+            faces.set(id, extractRefs(listMatch[1]));
+          }
+        } else if (/^(?:CLOSED_SHELL|OPEN_SHELL|SHELL)\s*\(/i.test(expr)) {
+          const listMatch = expr.match(/\(\s*(#[\d,\s#]+)\s*\)/);
+          if (listMatch) {
+            shells.set(id, extractRefs(listMatch[1]));
+          }
+        }
+      }
+
+      const resolveVertexPoint = (vId) => {
+        const ptId = vertexPoints.get(vId);
+        return ptId !== undefined ? points.get(ptId) : null;
+      };
+
+      const outVerts = [];
+      const pushTri = (p0, p1, p2) => {
+        if (!p0 || !p1 || !p2) return;
+        const e1 = new THREE.Vector3().subVectors(p1, p0);
+        const e2 = new THREE.Vector3().subVectors(p2, p0);
+        const cr = new THREE.Vector3().crossVectors(e1, e2);
+        if (cr.lengthSq() < 1e-14) return;
+        outVerts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+      };
+
+      const triangulatePolygon = (polyPts) => {
+        if (!polyPts || polyPts.length < 3) return;
+        // Deduplicate consecutive near-identical vertices
+        const cleanPts = [];
+        for (const p of polyPts) {
+          if (cleanPts.length === 0 || cleanPts[cleanPts.length - 1].distanceToSquared(p) > 1e-12) {
+            cleanPts.push(p);
+          }
+        }
+        if (cleanPts.length > 2 && cleanPts[0].distanceToSquared(cleanPts[cleanPts.length - 1]) <= 1e-12) {
+          cleanPts.pop();
+        }
+        if (cleanPts.length < 3) return;
+        const anchor = cleanPts[0];
+        for (let i = 1; i < cleanPts.length - 1; i++) {
+          pushTri(anchor, cleanPts[i], cleanPts[i + 1]);
+        }
+      };
+
+      // Collect face IDs from ALL shells (closed or open) plus any standalone faces not in a shell
+      const faceIdsToProcess = [];
+      const seenFaces = new Set();
+      for (const fList of shells.values()) {
+        for (const fId of fList) {
+          if (faces.has(fId) && !seenFaces.has(fId)) {
+            seenFaces.add(fId);
+            faceIdsToProcess.push(fId);
+          }
+        }
+      }
+      for (const fId of faces.keys()) {
+        if (!seenFaces.has(fId)) {
+          seenFaces.add(fId);
+          faceIdsToProcess.push(fId);
+        }
+      }
+
+      for (const fId of faceIdsToProcess) {
+        const boundIds = faces.get(fId);
+        if (!boundIds) continue;
+        for (const bId of boundIds) {
+          const loopId = faceBounds.get(bId);
+          if (loopId === undefined) continue;
+
+          if (edgeLoops.has(loopId)) {
+            const oEdgeIds = edgeLoops.get(loopId);
+            const polyPts = [];
+            for (const oeId of oEdgeIds) {
+              const oe = orientedEdges.get(oeId);
+              if (!oe) continue;
+              const ec = edgeCurves.get(oe.edgeId);
+              if (!ec) continue;
+              const pA = resolveVertexPoint(oe.forward ? ec.vStart : ec.vEnd);
+              const pB = resolveVertexPoint(oe.forward ? ec.vEnd : ec.vStart);
+              if (pA) polyPts.push(pA);
+              if (pB) polyPts.push(pB);
+            }
+            triangulatePolygon(polyPts);
+          } else if (polyLoops.has(loopId)) {
+            const ptIds = polyLoops.get(loopId);
+            const polyPts = ptIds.map((pid) => points.get(pid)).filter(Boolean);
+            triangulatePolygon(polyPts);
+          }
+        }
+      }
+
+      // Fallback if STEP file uses standalone CARTESIAN_POINTs without face topology
+      if (outVerts.length === 0 && points.size >= 3) {
+        const allPts = [...points.values()];
+        for (let i = 0; i + 2 < allPts.length; i += 3) {
+          pushTri(allPts[i], allPts[i + 1], allPts[i + 2]);
+        }
+      }
+
+      if (outVerts.length === 0) {
+        throw new Error('Could not extract 3D face geometry from this STEP file.');
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(outVerts, 3));
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    function isStepBuffer(arrayBuffer, fileName = '') {
+      if (/\.(step|stp)$/i.test(fileName)) return true;
+      const sample = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer.slice(0, 512));
+      return /ISO-10303-21/i.test(sample);
+    }
+
+    function loadGeometryFromBuffer(arrayBuffer, fileName = '') {
+      if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+        throw new Error('File is 0 bytes. If stored in iCloud Drive, download it locally in Files first.');
+      }
+
+      let geom;
+      if (isStepBuffer(arrayBuffer, fileName)) {
+        const stepText = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer);
+        geom = parseStepToBufferGeometry(stepText);
+      } else {
+        const loader = new STLLoader();
+        geom = loader.parse(arrayBuffer);
+      }
+      if (!geom || !geom.attributes || !geom.attributes.position || geom.attributes.position.count === 0) {
+        throw new Error('No 3D triangles found in this STL file.');
+      }
+      if (geom.index) geom = geom.toNonIndexed();
+
+      geom.computeBoundingBox();
+      const center = new THREE.Vector3();
+      geom.boundingBox.getCenter(center);
+      const minY = geom.boundingBox.min.y;
+      geom.translate(-center.x, -minY, -center.z);
+      geom.computeVertexNormals();
+      geom.computeBoundingBox();
+
+      const size = new THREE.Vector3();
+      geom.boundingBox.getSize(size);
+      const maxSpan = Math.max(size.x, size.y, size.z, 20);
+      rebuildCadWorkspace(maxSpan * 2.2);
+
+      originalGeometry = geom.clone();
+      cachedAdjacency = buildTriangleAdjacency(originalGeometry);
+      selectedTriangleSet = null;
+      detectedCylinder = fitCylinderToRegion(
+        new Set(Array.from({ length: cachedAdjacency.triCount }, (_, i) => i)),
+        cachedAdjacency,
+        true
+      );
+
+      clearSelectedFaceHighlight();
+      historyStack.length = 0;
+      historyIndex = -1;
+      pushHistorySnapshot(originalGeometry, 'Imported CAD file');
+      displayGeometry(geom);
+      fitCameraToGeometry(geom);
+
+      switchToolMode('knurl');
+
+      document.getElementById('btn-export').disabled = false;
+      document.getElementById('btn-revert').disabled = false;
+      document.getElementById('btn-apply').disabled = false;
+      document.getElementById('target-text').textContent = detectedCylinder
+        ? `Cylinder Ø ${(detectedCylinder.radius * 2).toFixed(1)} mm`
+        : 'Target: Entire Object';
+      document.getElementById('btn-reset-target').style.display = 'none';
+      document.getElementById('mesh-stats').textContent = `${cachedAdjacency.triCount.toLocaleString()} tris`;
+      setStatus('');
+    }
+
+    function readFileViaReader(file, inputEl) {
+      const reader = new FileReader();
+      reader.onerror = () => {
+        const msg = 'FileReader failed on ' + (file.name || 'file') + '. Try copying the STL into On My iPad.';
+        setStatus(msg);
+        alert(msg);
+        if (inputEl) inputEl.value = '';
+      };
+      reader.onload = (ev) => {
+        try {
+          loadGeometryFromBuffer(ev.target.result, file.name || '');
+        } catch (err) {
+          const msg = 'CAD parse error: ' + (err && err.message ? err.message : String(err));
+          setStatus(msg);
+          alert(msg);
+        } finally {
+          if (inputEl) inputEl.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    window.__knurlProcessFile = async function(file, inputEl) {
+      currentFileName = (file.name || 'model').replace(/\.(stl|step|stp)$/i, '');
+      setStatus('Reading ' + file.name + '...');
+
+      if (typeof file.arrayBuffer === 'function') {
+        try {
+          const buf = await file.arrayBuffer();
+          loadGeometryFromBuffer(buf, file.name || '');
+          if (inputEl) inputEl.value = '';
+          return;
+        } catch (err) {
+          // Fall back to FileReader
+        }
+      }
+      readFileViaReader(file, inputEl);
+    };
+
+    if (window.__pendingFile) {
+      const pending = window.__pendingFile;
+      window.__pendingFile = null;
+      window.__knurlProcessFile(pending.file, pending.inputEl);
+    }
+
+    function displayGeometry(geom) {
+      if (currentMesh) scene.remove(currentMesh);
+      currentMesh = new THREE.Mesh(geom, material);
+      scene.add(currentMesh);
+      const tris = Math.floor(geom.attributes.position.count / 3);
+      document.getElementById('mesh-stats').textContent = `${tris.toLocaleString()} tris`;
+      updateBoundsReadout(geom);
+      syncDeleteButtonState();
+    }
+
+    function fitCameraToGeometry(geom) {
+      geom.computeBoundingBox();
+      const boxCenter = new THREE.Vector3();
+      geom.boundingBox.getCenter(boxCenter);
+      geom.computeBoundingSphere();
+      const r = Math.max(1, (geom.boundingSphere && geom.boundingSphere.radius) || 25);
+      camera.near = Math.max(0.01, r * 0.002);
+      camera.far = Math.max(5000, r * 60);
+      camera.updateProjectionMatrix();
+      camera.position.set(
+        boxCenter.x + r * 1.55,
+        boxCenter.y + r * 1.25,
+        boxCenter.z + r * 2.1
+      );
+      controls.target.copy(boxCenter);
+      controls.update();
+    }
+
+    // --- Shared Subdivision & Boundary Mask Helper ---
+    function subdivideWithBoundaryMask(sourceGeom, adjacencyData, targetSet, cylFrame, maxEdge, maxDepth, fadeEdges) {
+      const posAttr = sourceGeom.attributes.position;
+      const triCount = Math.floor(posAttr.count / 3);
+
+      const boundaryVertKeys = new Set();
+      if (fadeEdges && targetSet && targetSet.size > 0 && targetSet.size < triCount && adjacencyData) {
+        const quantize = (x, y, z) =>
+          `${Math.round(x * 10000)}_${Math.round(y * 10000)}_${Math.round(z * 10000)}`;
+        const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+
+        for (const t of targetSet) {
+          const neighbors = adjacencyData.adj[t] || [];
+          const hasOutsideNeighbor = neighbors.length < 3 || neighbors.some((n) => !targetSet.has(n));
+          if (hasOutsideNeighbor) {
+            va.fromBufferAttribute(posAttr, t * 3);
+            vb.fromBufferAttribute(posAttr, t * 3 + 1);
+            vc.fromBufferAttribute(posAttr, t * 3 + 2);
+            boundaryVertKeys.add(quantize(va.x, va.y, va.z));
+            boundaryVertKeys.add(quantize(vb.x, vb.y, vb.z));
+            boundaryVertKeys.add(quantize(vc.x, vc.y, vc.z));
+          }
+        }
+      }
+
+      let axialMin = Infinity, axialMax = -Infinity;
+      if (cylFrame) {
+        const tmpV = new THREE.Vector3(), tmpRel = new THREE.Vector3();
+        for (let t = 0; t < triCount; t++) {
+          if (targetSet && !targetSet.has(t)) continue;
+          for (let k = 0; k < 3; k++) {
+            tmpV.fromBufferAttribute(posAttr, t * 3 + k);
+            tmpRel.subVectors(tmpV, cylFrame.center);
+            const z = tmpRel.dot(cylFrame.axis);
+            if (z < axialMin) axialMin = z;
+            if (z > axialMax) axialMax = z;
+          }
+        }
+      }
+
+      const outPositions = [];
+      const outMask = [];
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+
+      function processTri(v0, v1, v2, m0, m1, m2, depthLevel) {
+        const e0 = v0.distanceTo(v1);
+        const e1 = v1.distanceTo(v2);
+        const e2 = v2.distanceTo(v0);
+        const longest = Math.max(e0, e1, e2);
+
+        if (longest <= maxEdge || depthLevel >= maxDepth) {
+          outPositions.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+          outMask.push(m0, m1, m2);
+          return;
+        }
+        const m01 = v0.clone().add(v1).multiplyScalar(0.5);
+        const m12 = v1.clone().add(v2).multiplyScalar(0.5);
+        const m20 = v2.clone().add(v0).multiplyScalar(0.5);
+
+        const w01 = (m0 + m1) * 0.5;
+        const w12 = (m1 + m2) * 0.5;
+        const w20 = (m2 + m0) * 0.5;
+
+        processTri(v0, m01, m20, m0, w01, w20, depthLevel + 1);
+        processTri(m01, v1, m12, w01, m1, w12, depthLevel + 1);
+        processTri(m20, m12, v2, w20, w12, m2, depthLevel + 1);
+        processTri(m01, m12, m20, w01, w12, w20, depthLevel + 1);
+      }
+
+      const quantize = (x, y, z) =>
+        `${Math.round(x * 10000)}_${Math.round(y * 10000)}_${Math.round(z * 10000)}`;
+
+      for (let t = 0; t < triCount; t++) {
+        a.fromBufferAttribute(posAttr, t * 3);
+        b.fromBufferAttribute(posAttr, t * 3 + 1);
+        c.fromBufferAttribute(posAttr, t * 3 + 2);
+
+        const targeted = !targetSet || targetSet.has(t);
+        if (targeted) {
+          const m0 = boundaryVertKeys.has(quantize(a.x, a.y, a.z)) ? 0.0 : 1.0;
+          const m1 = boundaryVertKeys.has(quantize(b.x, b.y, b.z)) ? 0.0 : 1.0;
+          const m2 = boundaryVertKeys.has(quantize(c.x, c.y, c.z)) ? 0.0 : 1.0;
+          processTri(a.clone(), b.clone(), c.clone(), m0, m1, m2, 0);
+        } else {
+          outPositions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          outMask.push(0.0, 0.0, 0.0);
+        }
+      }
+
+      return { outPositions, outMask, axialMin, axialMax, triCount };
+    }
+
+    // --- Knurling Engine ---
+    function triangleWave(x) {
+      const f = x - Math.floor(x);
+      return 1.0 - Math.abs(2.0 * f - 1.0);
+    }
+
+    function shapeKnurlProfile(rawH, profile) {
+      const clamped = Math.max(0, Math.min(1, rawH));
+      if (profile === 'flat-top') {
+        return Math.min(1.0, clamped * 1.55);
+      }
+      if (profile === 'groove') {
+        return Math.pow(clamped, 0.55);
+      }
+      return Math.pow(clamped, 0.85);
+    }
+
+    function generateKnurlGeometry(sourceGeom, adjacencyData, {
+      pattern,
+      profile,
+      quality,
+      pitch,
+      depth,
+      angleDeg,
+      targetSet,
+      cylFrame,
+      wrapMode,
+      fadeEdges
+    }) {
+      const qualityConfig = {
+        standard: { edgeFactor: 0.20, minEdge: 0.12, maxDepth: 6 },
+        fine:     { edgeFactor: 0.12, minEdge: 0.07, maxDepth: 7 },
+        ultra:    { edgeFactor: 0.08, minEdge: 0.045, maxDepth: 8 }
+      }[quality] || { edgeFactor: 0.12, minEdge: 0.07, maxDepth: 7 };
+
+      const maxEdge = Math.max(pitch * qualityConfig.edgeFactor, qualityConfig.minEdge);
+      const useCylinder =
+        (wrapMode === 'cylinder' && cylFrame !== null) ||
+        (wrapMode === 'auto' && cylFrame !== null);
+
+      const { outPositions, outMask, axialMin, axialMax, triCount } = subdivideWithBoundaryMask(
+        sourceGeom, adjacencyData, targetSet, useCylinder ? cylFrame : null, maxEdge, qualityConfig.maxDepth, fadeEdges
+      );
+
+      let teethCount = 1;
+      let effectiveCircumPitch = pitch;
+      if (useCylinder) {
+        const circumference = 2.0 * Math.PI * cylFrame.radius;
+        teethCount = Math.max(8, Math.round(circumference / Math.max(pitch, 0.1)));
+        effectiveCircumPitch = circumference / teethCount;
+      }
+
+      const resultGeom = new THREE.BufferGeometry();
+      const finalArray = new Float32Array(outPositions.length);
+      const rad = (angleDeg * Math.PI) / 180.0;
+      const tanAngle = Math.tan(rad);
+      const cosA = Math.cos(rad), sinA = Math.sin(rad);
+      const cosNegA = Math.cos(-rad), sinNegA = Math.sin(-rad);
+      const freq = 1.0 / Math.max(pitch, 0.05);
+
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const ab = new THREE.Vector3(), ac = new THREE.Vector3(), faceNormal = new THREE.Vector3();
+      const v = new THREE.Vector3(), rel = new THREE.Vector3(), radialDir = new THREE.Vector3();
+      const up = new THREE.Vector3(), tangent = new THREE.Vector3(), bitangent = new THREE.Vector3();
+
+      const totalSubTris = Math.floor(outPositions.length / 9);
+      const taperMargin = Math.min(pitch * 0.65, (axialMax - axialMin) * 0.08);
+
+      for (let idxTri = 0; idxTri < totalSubTris; idxTri++) {
+        const i = idxTri * 9;
+        const mBase = idxTri * 3;
+        const m0 = outMask[mBase], m1 = outMask[mBase + 1], m2 = outMask[mBase + 2];
+
+        if (m0 === 0 && m1 === 0 && m2 === 0) {
+          for (let k = 0; k < 9; k++) finalArray[i + k] = outPositions[i + k];
+          continue;
+        }
+
+        a.set(outPositions[i], outPositions[i + 1], outPositions[i + 2]);
+        b.set(outPositions[i + 3], outPositions[i + 4], outPositions[i + 5]);
+        c.set(outPositions[i + 6], outPositions[i + 7], outPositions[i + 8]);
+
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        faceNormal.crossVectors(ab, ac).normalize();
+
+        const isEndCapTri = useCylinder && Math.abs(faceNormal.dot(cylFrame.axis)) > 0.85;
+
+        if (!useCylinder) {
+          if (Math.abs(faceNormal.y) < 0.9) up.set(0, 1, 0);
+          else up.set(1, 0, 0);
+          tangent.crossVectors(up, faceNormal).normalize();
+          bitangent.crossVectors(faceNormal, tangent);
+        }
+
+        const masks = [m0, m1, m2];
+        [a, b, c].forEach((vert, vIdx) => {
+          const base = i + vIdx * 3;
+          let edgeWeight = masks[vIdx];
+          let h = 0;
+          let dispDir = faceNormal;
+
+          if (useCylinder) {
+            if (isEndCapTri) {
+              finalArray[base] = vert.x;
+              finalArray[base + 1] = vert.y;
+              finalArray[base + 2] = vert.z;
+              return;
+            }
+
+            rel.subVectors(vert, cylFrame.center);
+            const zAxial = rel.dot(cylFrame.axis);
+            const uCoord = rel.dot(cylFrame.uAxis);
+            const vCoord = rel.dot(cylFrame.vAxis);
+
+            radialDir.copy(rel).addScaledVector(cylFrame.axis, -zAxial);
+            const rDist = radialDir.length();
+
+            if (fadeEdges && (!targetSet || targetSet.size === triCount) && taperMargin > 0.05) {
+              const distFromEnds = Math.min(zAxial - axialMin, axialMax - zAxial);
+              const axialFade = Math.max(0, Math.min(1, distFromEnds / taperMargin));
+              edgeWeight *= axialFade;
+            }
+
+            const thetaNorm = (Math.atan2(vCoord, uCoord) + Math.PI) / (2.0 * Math.PI);
+            const axialCycles = (zAxial * tanAngle) / effectiveCircumPitch;
+
+            if (pattern === 'straight') {
+              h = triangleWave(thetaNorm * teethCount);
+            } else if (pattern === 'helical') {
+              h = triangleWave(thetaNorm * teethCount + axialCycles);
+            } else if (pattern === 'diamond-female') {
+              const w1 = triangleWave(thetaNorm * teethCount + axialCycles);
+              const w2 = triangleWave(thetaNorm * teethCount - axialCycles);
+              h = Math.max(w1, w2);
+            } else {
+              const w1 = triangleWave(thetaNorm * teethCount + axialCycles);
+              const w2 = triangleWave(thetaNorm * teethCount - axialCycles);
+              h = Math.min(w1, w2);
+            }
+
+            if (rDist > 1e-6) {
+              dispDir = radialDir.divideScalar(rDist);
+            }
+          } else {
+            const u = vert.dot(tangent);
+            const w = vert.dot(bitangent);
+            if (pattern === 'straight') {
+              h = triangleWave(u * freq);
+            } else if (pattern === 'helical') {
+              h = triangleWave((u * cosA - w * sinA) * freq);
+            } else if (pattern === 'diamond-female') {
+              const w1 = triangleWave((u * cosA - w * sinA) * freq);
+              const w2 = triangleWave((u * cosNegA - w * sinNegA) * freq);
+              h = Math.max(w1, w2);
+            } else {
+              const w1 = triangleWave((u * cosA - w * sinA) * freq);
+              const w2 = triangleWave((u * cosNegA - w * sinNegA) * freq);
+              h = Math.min(w1, w2);
+            }
+          }
+
+          const shapedH = shapeKnurlProfile(h, profile);
+          const blend = fadeEdges ? (edgeWeight * edgeWeight * (3 - 2 * edgeWeight)) : 1.0;
+          const offset = (shapedH - 0.5) * depth * blend;
+
+          v.copy(vert).addScaledVector(dispDir, offset);
+          finalArray[base] = v.x;
+          finalArray[base + 1] = v.y;
+          finalArray[base + 2] = v.z;
+        });
+      }
+
+      resultGeom.setAttribute('position', new THREE.BufferAttribute(finalArray, 3));
+      resultGeom.computeVertexNormals();
+      return resultGeom;
+    }
+
+    // --- Precision Helical Threading Engine ---
+    function evaluateThreadForm(phase, form) {
+      const u = phase - Math.floor(phase);
+
+      if (form === 'acme') {
+        if (u < 0.185) return 1.0;
+        if (u < 0.315) return 1.0 - (u - 0.185) / 0.13;
+        if (u < 0.685) return 0.0;
+        if (u < 0.815) return (u - 0.685) / 0.13;
+        return 1.0;
+      }
+
+      if (form === 'buttress') {
+        if (u < 0.14) return 1.0;
+        if (u < 0.24) return 1.0 - (u - 0.14) / 0.10;
+        if (u < 0.42) return 0.0;
+        if (u < 0.86) return (u - 0.42) / 0.44;
+        return 1.0;
+      }
+
+      if (form === 'round') {
+        return 0.5 + 0.5 * Math.cos(2.0 * Math.PI * u);
+      }
+
+      const tri = 1.0 - Math.abs(2.0 * u - 1.0);
+      return Math.max(0.0, Math.min(1.0, (tri - 0.125) / 0.75));
+    }
+
+    function generateThreadGeometry(sourceGeom, adjacencyData, {
+      form,
+      hand,
+      starts,
+      quality,
+      fit,
+      pitch,
+      depth,
+      tolerance,
+      targetSet,
+      cylFrame,
+      fadeEdges
+    }) {
+      if (!cylFrame) {
+        throw new Error('Could not detect a cylindrical axis on this mesh. Tap a cylindrical barrel or bore first.');
+      }
+
+      const qualityConfig = {
+        standard: { edgeFactor: 0.16, minEdge: 0.10, maxDepth: 7 },
+        fine:     { edgeFactor: 0.10, minEdge: 0.06, maxDepth: 8 },
+        ultra:    { edgeFactor: 0.065, minEdge: 0.04, maxDepth: 9 }
+      }[quality] || { edgeFactor: 0.10, minEdge: 0.06, maxDepth: 8 };
+
+      const maxEdge = Math.max(pitch * qualityConfig.edgeFactor, qualityConfig.minEdge);
+
+      const { outPositions, outMask, axialMin, axialMax, triCount } = subdivideWithBoundaryMask(
+        sourceGeom, adjacencyData, targetSet, cylFrame, maxEdge, qualityConfig.maxDepth, fadeEdges
+      );
+
+      const resultGeom = new THREE.BufferGeometry();
+      const finalArray = new Float32Array(outPositions.length);
+
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const ab = new THREE.Vector3(), ac = new THREE.Vector3(), faceNormal = new THREE.Vector3();
+      const v = new THREE.Vector3();
+      const rel = new THREE.Vector3();
+      const radialDir = new THREE.Vector3();
+
+      const totalSubTris = Math.floor(outPositions.length / 9);
+      const runoutMargin = Math.min(pitch * 1.15, (axialMax - axialMin) * 0.15);
+      const handSign = hand === 'left' ? -1.0 : 1.0;
+
+      for (let idxTri = 0; idxTri < totalSubTris; idxTri++) {
+        const i = idxTri * 9;
+        const mBase = idxTri * 3;
+        const m0 = outMask[mBase], m1 = outMask[mBase + 1], m2 = outMask[mBase + 2];
+
+        if (m0 === 0 && m1 === 0 && m2 === 0) {
+          for (let k = 0; k < 9; k++) finalArray[i + k] = outPositions[i + k];
+          continue;
+        }
+
+        a.set(outPositions[i], outPositions[i + 1], outPositions[i + 2]);
+        b.set(outPositions[i + 3], outPositions[i + 4], outPositions[i + 5]);
+        c.set(outPositions[i + 6], outPositions[i + 7], outPositions[i + 8]);
+
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        faceNormal.crossVectors(ab, ac).normalize();
+
+        if (Math.abs(faceNormal.dot(cylFrame.axis)) > 0.85) {
+          for (let k = 0; k < 9; k++) finalArray[i + k] = outPositions[i + k];
+          continue;
+        }
+
+        const masks = [m0, m1, m2];
+        for (let vIdx = 0; vIdx < 3; vIdx++) {
+          const base = i + vIdx * 3;
+          v.set(outPositions[base], outPositions[base + 1], outPositions[base + 2]);
+
+          let edgeWeight = masks[vIdx];
+          rel.subVectors(v, cylFrame.center);
+          const zAxial = rel.dot(cylFrame.axis);
+          const uCoord = rel.dot(cylFrame.uAxis);
+          const vCoord = rel.dot(cylFrame.vAxis);
+
+          radialDir.copy(rel).addScaledVector(cylFrame.axis, -zAxial);
+          const rDist = radialDir.length();
+
+          if (rDist <= 1e-6) {
+            finalArray[base] = v.x;
+            finalArray[base + 1] = v.y;
+            finalArray[base + 2] = v.z;
+            continue;
+          }
+
+          if (fadeEdges && (!targetSet || targetSet.size === triCount) && runoutMargin > 0.05) {
+            const distFromEnds = Math.min(zAxial - axialMin, axialMax - zAxial);
+            const axialFade = Math.max(0, Math.min(1, distFromEnds / runoutMargin));
+            edgeWeight *= axialFade;
+          }
+
+          const theta = Math.atan2(vCoord, uCoord);
+          const thetaTurns = (theta + Math.PI) / (2.0 * Math.PI);
+          const phase = (zAxial / Math.max(pitch, 0.1)) - handSign * starts * thetaTurns;
+
+          const profileH = evaluateThreadForm(phase, form);
+          const blend = fadeEdges ? (edgeWeight * edgeWeight * (3 - 2 * edgeWeight)) : 1.0;
+
+          let radialOffset = 0;
+          if (fit === 'external') {
+            radialOffset = (-(1.0 - profileH) * depth - tolerance) * blend;
+          } else if (fit === 'internal') {
+            radialOffset = ((1.0 - profileH) * depth + tolerance) * blend;
+          } else {
+            radialOffset = ((profileH - 0.5) * depth) * blend;
+          }
+
+          radialDir.divideScalar(rDist);
+          v.addScaledVector(radialDir, radialOffset);
+
+          finalArray[base] = v.x;
+          finalArray[base + 1] = v.y;
+          finalArray[base + 2] = v.z;
+        }
+      }
+
+      resultGeom.setAttribute('position', new THREE.BufferAttribute(finalArray, 3));
+      resultGeom.computeVertexNormals();
+      return resultGeom;
+    }
+
+    // --- UI Bindings ---
+    function bindSegmented(groupId, setter) {
+      document.querySelectorAll(`#${groupId} button`).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll(`#${groupId} button`).forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          setter(btn);
+        });
+      });
+    }
+
+    function setThreadFitSelection(fitValue) {
+      selectedThreadFit = fitValue;
+      document.querySelectorAll('#thread-fit-group button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.fit === fitValue);
+      });
+    }
+
+    function switchToolMode(mode) {
+      activeToolMode = mode;
+      document.querySelectorAll('#tool-mode-group button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+
+      const isSketch = mode === 'sketch';
+      const isThread = mode === 'thread';
+      const isKnurl = mode === 'knurl';
+
+      document.getElementById('sketch-panel').style.display = isSketch ? 'flex' : 'none';
+      document.getElementById('knurl-panel').style.display = isKnurl ? 'flex' : 'none';
+      document.getElementById('thread-panel').style.display = isThread ? 'flex' : 'none';
+      document.getElementById('fade-row').style.display = isSketch ? 'none' : 'inline-flex';
+
+      const applyBtn = document.getElementById('btn-apply');
+      if (isSketch) {
+        applyBtn.textContent = selectedFaceInfo ? 'Extrude Selected Face' : 'Extrude Cylinder';
+        applyBtn.disabled = false;
+        sketchGroup.visible = true;
+        updateSketchVisuals();
+      } else {
+        sketchGroup.visible = false;
+        sketchHud.style.display = 'none';
+        applyBtn.textContent = isThread ? 'Apply Threads' : 'Apply Knurl';
+        applyBtn.disabled = !originalGeometry;
+        document.getElementById('fade-label').textContent = isThread
+          ? 'Taper thread run-out at ends'
+          : 'Taper ends into shoulders';
+        document.getElementById('target-text').textContent = detectedCylinder
+          ? `${detectedCylinder.isInternalBore ? 'Bore' : 'Cylinder'} Ø ${(detectedCylinder.radius * 2).toFixed(1)} mm`
+          : 'Target: Entire Object';
+      }
+    }
+
+    document.querySelectorAll('#tool-mode-group button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchToolMode(btn.dataset.mode);
+      });
+    });
+
+    bindSegmented('sketch-tool-group', (btn) => {
+      sketchSubTool = btn.dataset.sketchTool;
+      if (sketchSubTool === 'circle') {
+        document.getElementById('sketch-hint').textContent = 'Tap & drag on the grid to draw a circle, or type a diameter above.';
+      } else if (sketchSubTool === 'face') {
+        document.getElementById('sketch-hint').textContent = 'Tap any 3D face to select it, then drag it out or tap Extrude Selected Face.';
+      } else {
+        document.getElementById('sketch-hint').textContent = 'Drag to orbit the 3D view; scroll or pinch to zoom.';
+      }
+    });
+
+    bindSegmented('sketch-plane-group', (btn) => {
+      sketchPlaneName = btn.dataset.plane;
+      document.getElementById('sketch-plane-badge').textContent = `${sketchPlaneName} Plane`;
+      sketchState.center = snapPointOnPlane(sketchState.center, sketchPlaneName);
+      updateSketchVisuals();
+      pushHistorySnapshot(`Switched sketch plane to ${sketchPlaneName}`);
+    });
+
+    bindSegmented('extrude-dir-group', (btn) => {
+      extrudeDirection = btn.dataset.dir;
+      updateSketchVisuals();
+      pushHistorySnapshot(`Extrude direction: ${extrudeDirection}`);
+    });
+
+    bindSegmented('extrude-segs-group', (btn) => {
+      extrudeSegments = parseInt(btn.dataset.segs, 10) || 128;
+      pushHistorySnapshot(`Radial segments: ${extrudeSegments}`);
+    });
+
+    const sketchDiameterInput = document.getElementById('sketch-diameter-input');
+    const extrudeHeightInput = document.getElementById('extrude-height-input');
+
+    sketchDiameterInput.addEventListener('change', () => {
+      const val = parseFloat(sketchDiameterInput.value);
+      if (Number.isFinite(val) && val > 0.1) {
+        sketchState.active = true;
+        sketchState.diameter = val;
+        updateSketchVisuals();
+        pushHistorySnapshot(`Sketch diameter: Ø ${val.toFixed(1)} mm`);
+      }
+    });
+
+    extrudeHeightInput.addEventListener('change', () => {
+      updateSketchVisuals();
+      const hVal = parseFloat(extrudeHeightInput.value);
+      if (Number.isFinite(hVal) && hVal > 0.1) {
+        pushHistorySnapshot(`Extrude height: ${hVal.toFixed(1)} mm`);
+      }
+    });
+
+    document.getElementById('btn-center-origin').addEventListener('click', () => {
+      sketchState.active = true;
+      sketchState.center.set(0, 0, 0);
+      updateSketchVisuals();
+      pushHistorySnapshot('Placed sketch at origin');
+    });
+
+    document.getElementById('btn-clear-sketch').addEventListener('click', () => {
+      sketchState.active = false;
+      updateSketchVisuals();
+      document.getElementById('target-text').textContent = 'Sketch: Tap grid to draw';
+      pushHistorySnapshot('Cleared sketch');
+    });
+
+    document.getElementById('btn-cancel-delete').addEventListener('click', () => {
+      const delModal = document.getElementById('delete-modal');
+      if (delModal) delModal.style.display = 'none';
+    });
+
+    document.getElementById('btn-delete-body').addEventListener('click', () => {
+      openDeleteModalForCurrentBody();
+    });
+
+    document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+      const delModal = document.getElementById('delete-modal');
+      if (delModal) delModal.style.display = 'none';
+      const deletedName = currentFileName;
+      clearActiveBodyForDelete();
+      pushHistorySnapshot(`Deleted "${deletedName}"`);
+    });
+
+    document.getElementById('btn-snap-toggle').addEventListener('click', (e) => {
+      snapToGrid = !snapToGrid;
+      e.currentTarget.classList.toggle('active-toggle', snapToGrid);
+    });
+
+    bindSegmented('pattern-group', (btn) => { selectedPattern = btn.dataset.pattern; });
+    bindSegmented('profile-group', (btn) => { selectedProfile = btn.dataset.profile; });
+    bindSegmented('quality-group', (btn) => { selectedQuality = btn.dataset.quality; });
+    bindSegmented('wrap-group', (btn) => { selectedWrap = btn.dataset.wrap; });
+
+    const pitchSlider = document.getElementById('pitch-slider');
+    const depthSlider = document.getElementById('depth-slider');
+    const angleSlider = document.getElementById('angle-slider');
+
+    pitchSlider.addEventListener('input', () => {
+      document.getElementById('pitch-val').textContent = `${parseFloat(pitchSlider.value).toFixed(2)} mm`;
+    });
+    depthSlider.addEventListener('input', () => {
+      document.getElementById('depth-val').textContent = `${parseFloat(depthSlider.value).toFixed(2)} mm`;
+    });
+    angleSlider.addEventListener('input', () => {
+      document.getElementById('angle-val').textContent = `${parseInt(angleSlider.value, 10)}°`;
+    });
+
+    bindSegmented('thread-form-group', (btn) => { selectedThreadForm = btn.dataset.form; });
+    bindSegmented('thread-quality-group', (btn) => { selectedThreadQuality = btn.dataset.quality; });
+    bindSegmented('thread-fit-group', (btn) => { selectedThreadFit = btn.dataset.fit; });
+
+    document.querySelectorAll('#thread-hand-group button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.hand) {
+          document.querySelectorAll('#thread-hand-group button[data-hand]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectedThreadHand = btn.dataset.hand;
+        } else if (btn.dataset.starts === 'toggle') {
+          selectedThreadStarts = selectedThreadStarts === 1 ? 2 : (selectedThreadStarts === 2 ? 3 : 1);
+          btn.textContent = `${selectedThreadStarts}-Start`;
+          btn.classList.toggle('active', selectedThreadStarts > 1);
+        }
+      });
+    });
+
+    const threadPitchSlider = document.getElementById('thread-pitch-slider');
+    const threadDepthSlider = document.getElementById('thread-depth-slider');
+    const threadTolSlider = document.getElementById('thread-tol-slider');
+
+    threadPitchSlider.addEventListener('input', () => {
+      const p = parseFloat(threadPitchSlider.value);
+      document.getElementById('thread-pitch-val').textContent = `${p.toFixed(2)} mm`;
+      const suggestedDepth = Math.min(3.5, Math.max(0.2, Math.round((p * 0.55) * 20) / 20));
+      threadDepthSlider.value = suggestedDepth.toFixed(2);
+      document.getElementById('thread-depth-val').textContent = `${suggestedDepth.toFixed(2)} mm`;
+    });
+    threadDepthSlider.addEventListener('input', () => {
+      document.getElementById('thread-depth-val').textContent = `${parseFloat(threadDepthSlider.value).toFixed(2)} mm`;
+    });
+    threadTolSlider.addEventListener('input', () => {
+      document.getElementById('thread-tol-val').textContent = `${parseFloat(threadTolSlider.value).toFixed(2)} mm`;
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      if (historyIndex > 0) restoreHistoryAt(historyIndex - 1);
+    });
+
+    document.getElementById('btn-redo').addEventListener('click', () => {
+      if (historyIndex < historyStack.length - 1) restoreHistoryAt(historyIndex + 1);
+    });
+
+    document.getElementById('btn-revert').addEventListener('click', () => {
+      if (historyStack.length > 0) restoreHistoryAt(0);
+      else if (originalGeometry) displayGeometry(originalGeometry.clone());
+    });
+
+    document.getElementById('btn-apply').addEventListener('click', () => {
+      if (activeToolMode === 'sketch') {
+        if (selectedFaceInfo && currentMesh && currentMesh.geometry) {
+          const hVal = Math.max(0.5, parseFloat(document.getElementById('extrude-height-input').value) || 20);
+          const extruded = extrudeSelectedFaceAlongNormal(
+            currentMesh.geometry,
+            selectedFaceInfo.triSet,
+            selectedFaceInfo.normal,
+            hVal
+          );
+          originalGeometry = extruded.clone();
+          cachedAdjacency = buildTriangleAdjacency(originalGeometry);
+          displayGeometry(extruded);
+          buildFaceHighlight(extruded, selectedFaceInfo.triSet);
+          pushHistorySnapshot(originalGeometry, `Extruded selected face by ${hVal.toFixed(1)} mm`);
+          return;
+        }
+        executeExtrude();
+        return;
+      }
+
+      if (!originalGeometry) return;
+      const btn = document.getElementById('btn-apply');
+      const isThread = activeToolMode === 'thread';
+      btn.textContent = 'Generating...';
+      btn.disabled = true;
+
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          try {
+            let resultGeom;
+            if (isThread) {
+              resultGeom = generateThreadGeometry(originalGeometry, cachedAdjacency, {
+                form: selectedThreadForm,
+                hand: selectedThreadHand,
+                starts: selectedThreadStarts,
+                quality: selectedThreadQuality,
+                fit: selectedThreadFit,
+                pitch: parseFloat(threadPitchSlider.value),
+                depth: parseFloat(threadDepthSlider.value),
+                tolerance: parseFloat(threadTolSlider.value),
+                targetSet: selectedTriangleSet,
+                cylFrame: detectedCylinder,
+                fadeEdges: document.getElementById('chk-fade-edges').checked
+              });
+            } else {
+              resultGeom = generateKnurlGeometry(originalGeometry, cachedAdjacency, {
+                pattern: selectedPattern,
+                profile: selectedProfile,
+                quality: selectedQuality,
+                pitch: parseFloat(pitchSlider.value),
+                depth: parseFloat(depthSlider.value),
+                angleDeg: parseFloat(angleSlider.value),
+                targetSet: selectedTriangleSet,
+                cylFrame: detectedCylinder,
+                wrapMode: selectedWrap,
+                fadeEdges: document.getElementById('chk-fade-edges').checked
+              });
+            }
+            originalGeometry = resultGeom.clone();
+            cachedAdjacency = buildTriangleAdjacency(originalGeometry);
+            displayGeometry(resultGeom);
+            pushHistorySnapshot(originalGeometry, isThread ? 'Applied helical threads' : 'Applied knurling');
+          } catch (err) {
+            alert((isThread ? 'Thread error: ' : 'Knurl error: ') + (err && err.message ? err.message : String(err)));
+          } finally {
+            btn.textContent = isThread ? 'Apply Threads' : 'Apply Knurl';
+            btn.disabled = false;
+          }
+        }, 20);
+      });
+    });
+
+    // --- Export Binary STL ---
+    function bufferToBase64(dataViewOrBuffer) {
+      const bytes = dataViewOrBuffer instanceof Uint8Array
+        ? dataViewOrBuffer
+        : new Uint8Array(dataViewOrBuffer.buffer || dataViewOrBuffer, dataViewOrBuffer.byteOffset || 0, dataViewOrBuffer.byteLength);
+      const chunkSize = 0x8000;
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    const exportModal = document.getElementById('export-modal');
+    const directLink = document.getElementById('export-direct-link');
+
+    function buildStepAp214FromGeometry(geom, partName = 'DrewCAD_Part') {
+      const pos = geom && geom.attributes && geom.attributes.position;
+      if (!pos || pos.count < 3) {
+        throw new Error('No 3D triangles available to export as STEP.');
+      }
+      const nonIdx = geom.index ? geom.toNonIndexed() : geom;
+      const p = nonIdx.attributes.position;
+      const triCount = Math.floor(p.count / 3);
+      const safeName = String(partName || 'DrewCAD_Part').replace(/[^A-Za-z0-9_-]/g, '_');
+      const nowIso = new Date().toISOString().replace(/\.\d+Z$/, '');
+
+      const lines = [
+        'ISO-10303-21;',
+        'HEADER;',
+        `FILE_DESCRIPTION(('DrewCAD Studio Tessellated BREP Export'),'2;1');`,
+        `FILE_NAME('${safeName}.step','${nowIso}',('DrewCAD Studio'),('DrewCAD'),'Three.js STEP Exporter','DrewCAD Studio','');`,
+        `FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));`,
+        'ENDSEC;',
+        'DATA;'
+      ];
+
+      let nextId = 10;
+      const alloc = (n = 1) => {
+        const start = nextId;
+        nextId += n;
+        return start;
+      };
+
+      const appId = alloc();
+      const shapeRepId = alloc();
+      const geomCtxId = alloc();
+      const unitAssignId = alloc();
+      const lengthUnitId = alloc();
+      const angleUnitId = alloc();
+      const solidAngleUnitId = alloc();
+      const axisOriginId = alloc();
+      const dirZId = alloc();
+      const dirXId = alloc();
+      const axis2PlacementId = alloc();
+
+      lines.push(`#${appId}=APPLICATION_CONTEXT('automotive design');`);
+      lines.push(`#${lengthUnitId}=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));`);
+      lines.push(`#${angleUnitId}=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));`);
+      lines.push(`#${solidAngleUnitId}=(NAMED_UNIT(*)SOLID_ANGLE_UNIT()SI_UNIT($,.STERADIAN.));`);
+      lines.push(`#${unitAssignId}=GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lengthUnitId},#${angleUnitId},#${solidAngleUnitId}));`);
+      lines.push(`#${axisOriginId}=CARTESIAN_POINT('',(0.0,0.0,0.0));`);
+      lines.push(`#${dirZId}=DIRECTION('',(0.0,0.0,1.0));`);
+      lines.push(`#${dirXId}=DIRECTION('',(1.0,0.0,0.0));`);
+      lines.push(`#${axis2PlacementId}=AXIS2_PLACEMENT_3D('',#${axisOriginId},#${dirZId},#${dirXId});`);
+      lines.push(`#${geomCtxId}=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((0.01))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lengthUnitId},#${angleUnitId},#${solidAngleUnitId}))REPRESENTATION_CONTEXT('3D','3D Context'));`);
+
+      const faceIds = [];
+      const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+      const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3();
+      const fmt = (num) => Number(num).toFixed(6);
+
+      for (let t = 0; t < triCount; t++) {
+        va.fromBufferAttribute(p, t * 3);
+        vb.fromBufferAttribute(p, t * 3 + 1);
+        vc.fromBufferAttribute(p, t * 3 + 2);
+
+        e1.subVectors(vb, va);
+        e2.subVectors(vc, va);
+        nrm.crossVectors(e1, e2);
+        const len = nrm.length();
+        if (len > 1e-8) nrm.divideScalar(len);
+        else nrm.set(0, 0, 1);
+
+        const ptA = alloc(), ptB = alloc(), ptC = alloc();
+        const vtxA = alloc(), vtxB = alloc(), vtxC = alloc();
+        const edgeAB = alloc(), edgeBC = alloc(), edgeCA = alloc();
+        const dirAB = alloc(), dirBC = alloc(), dirCA = alloc();
+        const vecAB = alloc(), vecBC = alloc(), vecCA = alloc();
+        const oEdgeAB = alloc(), oEdgeBC = alloc(), oEdgeCA = alloc();
+        const edgeLoop = alloc();
+        const facePt = alloc();
+        const faceDir = alloc();
+        const planeId = alloc();
+        const faceBound = alloc();
+        const advFace = alloc();
+
+        lines.push(`#${ptA}=CARTESIAN_POINT('',(${fmt(va.x)},${fmt(va.y)},${fmt(va.z)}));`);
+        lines.push(`#${ptB}=CARTESIAN_POINT('',(${fmt(vb.x)},${fmt(vb.y)},${fmt(vb.z)}));`);
+        lines.push(`#${ptC}=CARTESIAN_POINT('',(${fmt(vc.x)},${fmt(vc.y)},${fmt(vc.z)}));`);
+
+        lines.push(`#${vtxA}=VERTEX_POINT('',#${ptA});`);
+        lines.push(`#${vtxB}=VERTEX_POINT('',#${ptB});`);
+        lines.push(`#${vtxC}=VERTEX_POINT('',#${ptC});`);
+
+        lines.push(`#${vecAB}=VECTOR('',#${dirAB},1.0);`);
+        lines.push(`#${vecBC}=VECTOR('',#${dirBC},1.0);`);
+        lines.push(`#${vecCA}=VECTOR('',#${dirCA},1.0);`);
+
+        const dAB = new THREE.Vector3().subVectors(vb, va);
+        const dBC = new THREE.Vector3().subVectors(vc, vb);
+        const dCA = new THREE.Vector3().subVectors(va, vc);
+        if (dAB.length() > 1e-9) dAB.normalize(); else dAB.set(1, 0, 0);
+        if (dBC.length() > 1e-9) dBC.normalize(); else dBC.set(1, 0, 0);
+        if (dCA.length() > 1e-9) dCA.normalize(); else dCA.set(1, 0, 0);
+
+        lines.push(`#${dirAB}=DIRECTION('',(${fmt(dAB.x)},${fmt(dAB.y)},${fmt(dAB.z)}));`);
+        lines.push(`#${dirBC}=DIRECTION('',(${fmt(dBC.x)},${fmt(dBC.y)},${fmt(dBC.z)}));`);
+        lines.push(`#${dirCA}=DIRECTION('',(${fmt(dCA.x)},${fmt(dCA.y)},${fmt(dCA.z)}));`);
+
+        const lineAB = alloc(), lineBC = alloc(), lineCA = alloc();
+        lines.push(`#${lineAB}=LINE('',#${ptA},#${vecAB});`);
+        lines.push(`#${lineBC}=LINE('',#${ptB},#${vecBC});`);
+        lines.push(`#${lineCA}=LINE('',#${ptC},#${vecCA});`);
+
+        lines.push(`#${edgeAB}=EDGE_CURVE('',#${vtxA},#${vtxB},#${lineAB},.T.);`);
+        lines.push(`#${edgeBC}=EDGE_CURVE('',#${vtxB},#${vtxC},#${lineBC},.T.);`);
+        lines.push(`#${edgeCA}=EDGE_CURVE('',#${vtxC},#${vtxA},#${lineCA},.T.);`);
+
+        lines.push(`#${oEdgeAB}=ORIENTED_EDGE('',*,*,#${edgeAB},.T.);`);
+        lines.push(`#${oEdgeBC}=ORIENTED_EDGE('',*,*,#${edgeBC},.T.);`);
+        lines.push(`#${oEdgeCA}=ORIENTED_EDGE('',*,*,#${edgeCA},.T.);`);
+
+        lines.push(`#${edgeLoop}=EDGE_LOOP('',(#${oEdgeAB},#${oEdgeBC},#${oEdgeCA}));`);
+        lines.push(`#${faceBound}=FACE_BOUND('',#${edgeLoop},.T.);`);
+
+        lines.push(`#${facePt}=CARTESIAN_POINT('',(${fmt(va.x)},${fmt(va.y)},${fmt(va.z)}));`);
+        lines.push(`#${faceDir}=DIRECTION('',(${fmt(nrm.x)},${fmt(nrm.y)},${fmt(nrm.z)}));`);
+        lines.push(`#${planeId}=PLANE('',AXIS2_PLACEMENT_3D('',#${facePt},#${faceDir},#${dirXId}));`);
+        lines.push(`#${advFace}=ADVANCED_FACE('',(#${faceBound}),#${planeId},.T.);`);
+        faceIds.push(`#${advFace}`);
+      }
+
+      const closedShellId = alloc();
+      const manifoldId = alloc();
+      lines.push(`#${closedShellId}=CLOSED_SHELL('',(${faceIds.join(',')}));`);
+      lines.push(`#${manifoldId}=MANIFOLD_SOLID_BREP('${safeName}',#${closedShellId});`);
+      lines.push(`#${shapeRepId}=ADVANCED_BREP_SHAPE_REPRESENTATION('${safeName}',(#${manifoldId},#${axis2PlacementId}),#${geomCtxId});`);
+
+      const productDefShapeId = alloc();
+      const productDefId = alloc();
+      const productFormId = alloc();
+      const productId = alloc();
+      const shapeRepRelId = alloc();
+
+      lines.push(`#${productId}=PRODUCT('${safeName}','${safeName}','',(#${appId}));`);
+      lines.push(`#${productFormId}=PRODUCT_DEFINITION_FORMATION('','',#${productId});`);
+      lines.push(`#${productDefId}=PRODUCT_DEFINITION('design','',#${productFormId},#${appId});`);
+      lines.push(`#${productDefShapeId}=PRODUCT_DEFINITION_SHAPE('','',#${productDefId});`);
+      lines.push(`#${shapeRepRelId}=SHAPE_DEFINITION_REPRESENTATION(#${productDefShapeId},#${shapeRepId});`);
+
+      lines.push('ENDSEC;');
+      lines.push('END-ISO-10303-21;');
+      return lines.join('\n');
+    }
+
+    document.getElementById('btn-export-step').addEventListener('click', async () => {
+      if (!currentMesh || !currentMesh.geometry) return;
+      const stepBtn = document.getElementById('btn-export-step');
+      const prevText = stepBtn.textContent;
+      try {
+        stepBtn.textContent = 'Building STEP...';
+        stepBtn.disabled = true;
+        const stepContent = buildStepAp214FromGeometry(currentMesh.geometry, currentFileName);
+        const stepFileName = `${currentFileName}.step`;
+        const blob = new Blob([stepContent], { type: 'application/step' });
+        const file = new File([blob], stepFileName, { type: 'application/step' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: stepFileName });
+            setStatus(`Exported ${stepFileName}`);
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+          }
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = stepFileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setStatus(`Downloaded ${stepFileName}`);
+      } catch (err) {
+        alert('STEP export error: ' + (err && err.message ? err.message : String(err)));
+      } finally {
+        stepBtn.textContent = prevText;
+        stepBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('btn-close-modal').addEventListener('click', () => {
+      exportModal.classList.remove('open');
+    });
+
+    document.getElementById('btn-copy-ascii').addEventListener('click', async () => {
+      if (!currentMesh) return;
+      try {
+        const exporter = new STLExporter();
+        const asciiStl = exporter.parse(currentMesh, { binary: false });
+        await navigator.clipboard.writeText(asciiStl);
+        alert('ASCII STL copied! You can paste it into a new .stl file inside Koder and save it.');
+      } catch (err) {
+        alert('Clipboard copy failed: ' + (err && err.message ? err.message : String(err)));
+      }
+    });
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      if (!currentMesh || !currentMesh.geometry) {
+        setStatus('Create or import a model before exporting.');
+        return;
+      }
+      try {
+        const exporter = new STLExporter();
+        const binaryData = exporter.parse(currentMesh, { binary: true });
+        const suffix = activeToolMode === 'thread'
+          ? '_threaded.stl'
+          : (activeToolMode === 'knurl' ? '_knurled.stl' : '.stl');
+        const stlFileName = `${currentFileName}${suffix}`;
+        const stepFileName = `${currentFileName}.step`;
+
+        const base64 = bufferToBase64(binaryData);
+        directLink.href = `data:application/octet-stream;base64,${base64}`;
+        directLink.download = stlFileName;
+        directLink.textContent = `Download STL File (${stlFileName})`;
+
+        const stepBtn = document.getElementById('btn-export-step');
+        if (stepBtn) {
+          stepBtn.textContent = `Download STEP File (${stepFileName})`;
+        }
+
+        const descEl = document.getElementById('export-modal-desc');
+        if (descEl) {
+          descEl.textContent = `Select the file format you want to export for "${currentFileName}":`;
+        }
+
+        exportModal.classList.add('open');
+      } catch (err) {
+        alert('Export error: ' + (err && err.message ? err.message : String(err)));
+      }
+    });
+
+    function handleResize() {
+      const size = getViewportSize();
+      camera.aspect = size.width / size.height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(size.width, size.height);
+    }
+
+    window.addEventListener('resize', handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(handleResize).observe(container);
+    }
+
+    updateSketchVisuals();
+
+
+    // --- Top-Right Grab & Spin View Cube (Synced to Camera & CAD Grid) ---
+    const vcBoxEl = document.getElementById('viewcube-box');
+    const vcScene = new THREE.Scene();
+    const vcCamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+    vcCamera.position.set(0, 0, 4.4);
+
+    const vcRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    vcRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    vcRenderer.setSize(116, 116);
+    vcBoxEl.appendChild(vcRenderer.domElement);
+
+    vcScene.add(new THREE.AmbientLight(0xffffff, 1.3));
+    const vcPivot = new THREE.Group();
+    vcScene.add(vcPivot);
+
+    function makeVcFaceTex(label) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 240, 240);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 2;
+      for (let g = 64; g < 256; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g, 12);
+        ctx.lineTo(g, 244);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(12, g);
+        ctx.lineTo(244, g);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 42px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 128, 128);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const vcFaces = [
+      { label: 'RIGHT', dir: new THREE.Vector3(1, 0, 0),  up: new THREE.Vector3(0, 1, 0) },
+      { label: 'LEFT',  dir: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+      { label: 'TOP',   dir: new THREE.Vector3(0, 1, 0),  up: new THREE.Vector3(0, 0, -1) },
+      { label: 'BOT',   dir: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1) },
+      { label: 'FRONT', dir: new THREE.Vector3(0, 0, 1),  up: new THREE.Vector3(0, 1, 0) },
+      { label: 'BACK',  dir: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) }
+    ];
+
+    const vcGeom = new THREE.BoxGeometry(1.85, 1.85, 1.85);
+    const vcMats = vcFaces.map((f) => new THREE.MeshBasicMaterial({ map: makeVcFaceTex(f.label) }));
+    const vcMesh = new THREE.Mesh(vcGeom, vcMats);
+    vcPivot.add(vcMesh);
+
+    const vcWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(vcGeom),
+      new THREE.LineBasicMaterial({ color: 0x93c5fd })
+    );
+    vcPivot.add(vcWire);
+
+    const vcRaycaster = new THREE.Raycaster();
+    const vcPointer = new THREE.Vector2();
+    let vcDragging = false;
+    let vcLastX = 0, vcLastY = 0, vcDragMoved = 0;
+
+    vcBoxEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      vcBoxEl.setPointerCapture(e.pointerId);
+      vcDragging = true;
+      vcLastX = e.clientX;
+      vcLastY = e.clientY;
+      vcDragMoved = 0;
+    });
+
+    vcBoxEl.addEventListener('pointermove', (e) => {
+      if (!vcDragging) return;
+      e.stopPropagation();
+      const dx = e.clientX - vcLastX;
+      const dy = e.clientY - vcLastY;
+      vcDragMoved += Math.hypot(dx, dy);
+      vcLastX = e.clientX;
+      vcLastY = e.clientY;
+
+      const offset = camera.position.clone().sub(controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+      spherical.theta -= dx * 0.012;
+      spherical.phi = Math.max(0.08, Math.min(Math.PI - 0.08, spherical.phi - dy * 0.012));
+      offset.setFromSpherical(spherical);
+      camera.position.copy(controls.target).add(offset);
+      camera.lookAt(controls.target);
+      controls.update();
+    });
+
+    vcBoxEl.addEventListener('pointerup', (e) => {
+      if (!vcDragging) return;
+      e.stopPropagation();
+      vcDragging = false;
+      try { vcBoxEl.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      if (vcDragMoved < 6) {
+        const rect = vcBoxEl.getBoundingClientRect();
+        vcPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        vcPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        vcRaycaster.setFromCamera(vcPointer, vcCamera);
+        const hits = vcRaycaster.intersectObject(vcMesh);
+        if (hits.length > 0 && hits[0].face) {
+          const f = vcFaces[hits[0].face.materialIndex];
+          if (f) {
+            const target = controls.target.clone();
+            const dist = Math.max(25, camera.position.distanceTo(target));
+            camera.up.copy(f.up);
+            camera.position.copy(target).addScaledVector(f.dir.clone().normalize(), dist);
+            camera.lookAt(target);
+            controls.update();
+          }
+        }
+      }
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      vcPivot.quaternion.copy(camera.quaternion).invert();
+      vcRenderer.render(vcScene, vcCamera);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
