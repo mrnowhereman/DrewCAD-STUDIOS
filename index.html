@@ -78,13 +78,13 @@
   .header-chip {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     background: var(--bg-panel);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 7px 12px;
+    padding: 6px 10px;
     cursor: pointer;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   }
@@ -94,8 +94,8 @@
   }
 
   .app-cube-icon {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 7px;
     background: linear-gradient(135deg, #3b82f6, #1d4ed8);
     display: flex;
@@ -103,7 +103,7 @@
     justify-content: center;
     font-family: var(--font-mono);
     font-weight: 800;
-    font-size: 11px;
+    font-size: 10px;
     color: #fff;
   }
 
@@ -112,38 +112,41 @@
     top: calc(12px + env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
+    max-width: calc(100vw - 260px);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     background: var(--bg-panel);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 6px 14px;
+    padding: 5px 10px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
     z-index: 25;
     white-space: nowrap;
+    overflow-x: auto;
   }
 
   .project-title {
     font-weight: 600;
-    font-size: 13px;
-    padding: 0 4px;
+    font-size: 12px;
+    padding: 0 2px;
   }
 
   .pill-action {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     color: var(--text-main);
     border-radius: 999px;
-    padding: 5px 12px;
-    font-size: 12px;
+    padding: 5px 10px;
+    font-size: 11px;
     font-weight: 600;
     cursor: pointer;
+    flex-shrink: 0;
   }
 
   .pill-action:hover {
@@ -251,7 +254,7 @@
     position: absolute;
     top: calc(74px + env(safe-area-inset-top));
     right: calc(136px + env(safe-area-inset-right));
-    width: 296px;
+    width: 288px;
     max-width: calc(100vw - 170px);
     background: rgba(28, 30, 36, 0.96);
     backdrop-filter: blur(16px);
@@ -648,8 +651,8 @@
   </div>
 
   <div class="top-center-bar">
-    <span class="project-title">Untitled Project</span>
-    <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">1 mm</span>
+    <span class="project-title">Untitled</span>
+    <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">1mm</span>
     <button class="pill-action" id="importCadBtn" title="Import .STL or .STEP file">Import</button>
     <button class="pill-action" id="clearSceneBtn">Clear</button>
     <button class="pill-action primary" id="openExportModalBtn">Export</button>
@@ -755,9 +758,9 @@
 
 <script>
 (() => {
-  const MIN_CAM_DIST = 120;
-  const MAX_CAM_DIST = 1100;
-  const DEFAULT_CAM_DIST = 320;
+  const MIN_CAM_DIST = 140;
+  const MAX_CAM_DIST = 950;
+  const DEFAULT_CAM_DIST = 340;
 
   const canvas = document.getElementById('viewport');
   const ctx = canvas.getContext('2d');
@@ -881,7 +884,7 @@
     const z2 = y1 * sp + z1 * cp;
 
     const fov = 560;
-    const depth = Math.max(40, distance + y2);
+    const depth = Math.max(60, distance + y2);
     const scale = fov / depth;
     const cx = window.innerWidth * 0.5 + panX;
     const cyScr = window.innerHeight * 0.52 + panY;
@@ -907,16 +910,18 @@
     const v = -(sy - cyScr) / fov;
     const denom = v * cp - sp;
     let t = distance;
-    if (Math.abs(denom) > 1e-4) t = (-distance * sp) / denom;
-    t = Math.max(40, Math.min(2400, t));
+    if (Math.abs(denom) > 0.08) {
+      t = (-distance * sp) / denom;
+    }
+    t = Math.max(80, Math.min(900, t));
 
     const x1 = u * t;
     const y_cam = t - distance;
     const z_cam = v * t;
     const y1 = y_cam * cp + z_cam * sp;
 
-    const wx = x1 * cy + y1 * syaw;
-    const wy = -x1 * syaw + y1 * cy;
+    const wx = Math.max(-350, Math.min(350, x1 * cy + y1 * syaw));
+    const wy = Math.max(-350, Math.min(350, -x1 * syaw + y1 * cy));
 
     if (state.snap) {
       const g = state.gridStep;
@@ -1504,7 +1509,6 @@
       } else {
         if (state.tool === 'select') state.selectedId = null;
         updateItemsUI();
-        state.orbitDrag = { x: e.clientX, y: e.clientY };
       }
     }
   });
@@ -1520,8 +1524,8 @@
       const curMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
       const ratio = state.pinchStartDist / curDist;
       state.camera.distance = clampCamDist(state.pinchStartCamDist * ratio);
-      state.camera.panX = Math.max(-600, Math.min(600, state.camera.panX + (curMid.x - state.lastMid.x)));
-      state.camera.panY = Math.max(-600, Math.min(600, state.camera.panY + (curMid.y - state.lastMid.y)));
+      state.camera.panX = Math.max(-500, Math.min(500, state.camera.panX + (curMid.x - state.lastMid.x)));
+      state.camera.panY = Math.max(-500, Math.min(500, state.camera.panY + (curMid.y - state.lastMid.y)));
       state.lastMid = curMid;
       return;
     }
@@ -1606,8 +1610,8 @@
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (state.pointers.size >= 2) return;
-    const delta = Math.max(-120, Math.min(120, e.deltaY));
-    state.camera.distance = clampCamDist(state.camera.distance + delta * 0.25);
+    const delta = Math.max(-80, Math.min(80, e.deltaY));
+    state.camera.distance = clampCamDist(state.camera.distance + delta * 0.2);
   }, { passive: false });
 
   const cadFileInput = document.getElementById('cadFileInput');
@@ -1798,7 +1802,7 @@
   window.addEventListener('pointermove', (e) => {
     if (!popDrag) return;
     toolPopup.style.left = 'auto';
-    toolPopup.style.right = `${Math.max(8, Math.min(window.innerWidth - 310, window.innerWidth - (e.clientX - popDrag.dx + toolPopup.offsetWidth)))}px`;
+    toolPopup.style.right = `${Math.max(8, Math.min(window.innerWidth - 300, window.innerWidth - (e.clientX - popDrag.dx + toolPopup.offsetWidth)))}px`;
     toolPopup.style.top = `${Math.max(8, Math.min(window.innerHeight - 120, e.clientY - popDrag.dy))}px`;
   });
   window.addEventListener('pointerup', () => { popDrag = null; });
@@ -1865,7 +1869,7 @@
       popupTitle.textContent = 'Select & Edit Dimensions';
       const sel = state.items.find(it => it.id === state.selectedId);
       if (!sel) {
-        hint.textContent = 'Tap any 2D sketch or 3D solid on the grid to edit dimensions. Drag empty space or use 2 fingers to orbit/zoom.';
+        hint.textContent = 'Tap any 2D sketch or 3D solid on the grid to edit dimensions. Use 2 fingers to pinch/pan or Reset View.';
         toolPopupBody.appendChild(hint);
         return;
       }
