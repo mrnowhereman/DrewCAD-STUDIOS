@@ -227,7 +227,7 @@
     box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
     max-height: calc(100vh - 200px);
     overflow-y: auto;
-    min-width: 164px;
+    min-width: 172px;
   }
 
   .sub-rail.open {
@@ -261,7 +261,7 @@
     font-weight: 600;
   }
 
-  .rail-btn.exit-sketch {
+  .rail-btn.exit-tool-rail {
     background: rgba(239, 68, 68, 0.14);
     border-color: rgba(239, 68, 68, 0.45);
     color: #fca5a5;
@@ -269,7 +269,7 @@
     margin-bottom: 3px;
   }
 
-  .rail-btn.exit-sketch:hover {
+  .rail-btn.exit-tool-rail:hover {
     background: rgba(239, 68, 68, 0.24);
   }
 
@@ -424,17 +424,22 @@
   }
 
   .popup-btn.danger {
-    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.55);
     color: #fca5a5;
   }
 
-  .popup-btn.exit-sketch-btn {
+  .popup-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.24);
+  }
+
+  .popup-btn.exit-tool-btn {
     background: rgba(239, 68, 68, 0.18);
     border-color: rgba(239, 68, 68, 0.55);
     color: #fecaca;
   }
 
-  .popup-btn.exit-sketch-btn:hover {
+  .popup-btn.exit-tool-btn:hover {
     background: rgba(239, 68, 68, 0.28);
   }
 
@@ -823,6 +828,23 @@
   const vcCanvas = document.getElementById('viewCubeCanvas');
   const vcCtx = vcCanvas.getContext('2d');
 
+  const TOOL_LABELS = {
+    select: 'Select',
+    sketch_line: 'Line',
+    sketch_pencil: 'Pencil Freehand',
+    sketch_rect: 'Rectangle',
+    sketch_circle: 'Circle',
+    sketch_ellipse: 'Ellipse',
+    sketch_poly: 'Polygon',
+    sketch_slot: 'Slot',
+    extrude: 'Extrude',
+    knurl: 'Knurling (+/-)',
+    thread: 'Thread',
+    fillet: 'Fillet / Chamfer',
+    solid_prim: 'Primitives',
+    display_mode: 'Display Modes'
+  };
+
   const state = {
     category: 'select',
     tool: 'select',
@@ -886,7 +908,9 @@
   let idSeq = 1;
   const uid = (p) => `${p}_${idSeq++}`;
 
-  const isSketchTool = (t) => typeof t === 'string' && t.startsWith('sketch_');
+  function getToolLabel(toolName) {
+    return TOOL_LABELS[toolName] || toolName.replace('sketch_', '').toUpperCase();
+  }
 
   function toDisplay(mmVal) {
     if (!Number.isFinite(mmVal)) return 0;
@@ -910,7 +934,8 @@
       `X: ${toDisplay(p.x).toFixed(dec)}  Y: ${toDisplay(p.y).toFixed(dec)}  Z: ${toDisplay(p.z || 0).toFixed(dec)} (${state.unit})`;
   }
 
-  function exitSketching() {
+  function exitCurrentTool() {
+    const prevLabel = getToolLabel(state.tool);
     state.draft = null;
     state.category = 'select';
     state.tool = 'select';
@@ -919,7 +944,19 @@
       b.classList.toggle('active', b.dataset.cat === 'select');
     });
     renderToolPopup('select');
-    setStatus('Exited sketching mode');
+    setStatus(`Exited ${prevLabel}`);
+  }
+
+  function deleteSelectedItem() {
+    const sel = state.items.find(it => it.id === state.selectedId);
+    if (!sel) return setStatus('No item selected');
+    saveHistory();
+    const removedName = sel.name;
+    state.items = state.items.filter(it => it.id !== sel.id);
+    state.selectedId = null;
+    updateItemsUI();
+    renderToolPopup(state.tool);
+    setStatus(`Deleted ${removedName}`);
   }
 
   function clampCamDist(d) {
@@ -1702,8 +1739,8 @@
       const cx = it.cx ?? ((it.x1 + it.x2) * 0.5 || 0);
       const cy = it.cy ?? ((it.y1 + it.y2) * 0.5 || 0);
       const reach = it.type === 'sketch'
-        ? Math.max(15, (it.params?.diameter || it.params?.width || it.params?.rx * 2 || it.params?.radius * 2 || it.params?.length || 30) * 0.6)
-        : Math.max(20, (it.radius || it.diameter * 0.5 || it.majorDia * 0.5 || 25));
+        ? Math.max(12, (it.params?.diameter || it.params?.width || it.params?.rx * 2 || it.params?.radius * 2 || it.params?.length || 24) * 0.55)
+        : Math.max(16, (it.radius || it.diameter * 0.5 || it.majorDia * 0.5 || 22));
       if (Math.hypot(groundPt.x - cx, groundPt.y - cy) <= reach) return it;
     }
     return null;
@@ -1767,9 +1804,11 @@
         updateItemsUI();
         if (state.tool === 'select') renderToolPopup('select');
         setStatus(`Selected ${hit.name}`);
-      } else {
-        if (state.tool === 'select') state.selectedId = null;
+      } else if (state.selectedId !== null) {
+        state.selectedId = null;
         updateItemsUI();
+        if (state.tool === 'select') renderToolPopup('select');
+        setStatus('Exited selection');
       }
     }
   });
@@ -2024,12 +2063,12 @@
   function populateSubRail(cat, activeTool) {
     const list = subMenus[cat] || [];
     subRail.innerHTML = '';
-    if (cat === 'sketch') {
+    if (activeTool && activeTool !== 'select') {
       const exitBtn = document.createElement('button');
       exitBtn.type = 'button';
-      exitBtn.className = 'rail-btn exit-sketch';
-      exitBtn.innerHTML = `<span class="rail-icon">✕</span><span>Exit Sketching</span>`;
-      exitBtn.addEventListener('click', exitSketching);
+      exitBtn.className = 'rail-btn exit-tool-rail';
+      exitBtn.innerHTML = `<span class="rail-icon">✕</span><span>Exit ${getToolLabel(activeTool)}</span>`;
+      exitBtn.addEventListener('click', exitCurrentTool);
       subRail.appendChild(exitBtn);
     }
     list.forEach((entry) => {
@@ -2038,7 +2077,13 @@
       sb.className = `rail-btn ${entry.tool === activeTool ? 'active' : ''}`;
       sb.dataset.tool = entry.tool;
       sb.innerHTML = `<span class="rail-icon">${entry.icon}</span><span>${entry.label}</span>`;
-      sb.addEventListener('click', () => selectTool(entry.tool));
+      sb.addEventListener('click', () => {
+        if (state.tool === entry.tool) {
+          exitCurrentTool();
+        } else {
+          selectTool(entry.tool);
+        }
+      });
       subRail.appendChild(sb);
     });
     subRail.classList.add('open');
@@ -2047,10 +2092,8 @@
   function selectTool(toolName) {
     state.tool = toolName;
     state.draft = null;
-    if (state.category === 'sketch') {
-      populateSubRail('sketch', toolName);
-    } else {
-      document.querySelectorAll('#subRail .rail-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === toolName));
+    if (state.category !== 'select') {
+      populateSubRail(state.category, toolName);
     }
     renderToolPopup(toolName);
   }
@@ -2182,11 +2225,12 @@
 
   function renderToolPopup(toolName) {
     const u = state.unit;
+    const toolLabel = getToolLabel(toolName);
     popupBadge.textContent = toolName.replace('sketch_', '').toUpperCase();
     toolPopupBody.innerHTML = '';
 
-    if (isSketchTool(toolName)) {
-      addPopupBtn('Exit Sketching', 'exit-sketch-btn', exitSketching);
+    if (toolName !== 'select') {
+      addPopupBtn(`Exit ${toolLabel}`, 'exit-tool-btn', exitCurrentTool);
     }
 
     const hint = document.createElement('div');
@@ -2196,11 +2240,11 @@
       popupTitle.textContent = 'Select & Edit Dimensions';
       const sel = state.items.find(it => it.id === state.selectedId);
       if (!sel) {
-        hint.textContent = 'Tap any 2D sketch or 3D solid on the grid to edit dimensions. Use 2 fingers to pinch/pan or Reset View.';
+        hint.textContent = 'Tap any sketch or 3D item on the grid to select and edit or delete it. Tap empty grid space to exit selection.';
         toolPopupBody.appendChild(hint);
         return;
       }
-      hint.textContent = `Selected: ${sel.name}`;
+      hint.textContent = `Selected: ${sel.name} (tap empty grid space to exit selection)`;
       toolPopupBody.appendChild(hint);
 
       if (sel.type === 'sketch' && sel.kind === 'circle') {
@@ -2242,16 +2286,10 @@
         addFieldNumber(`Chamfer (${u})`, sel.chamfer ?? 1.5, 0, 10, 0.5, (v) => { saveHistory(); sel.chamfer = v; });
       }
 
-      addPopupBtn('Delete Selected Item', 'danger', () => {
-        saveHistory();
-        state.items = state.items.filter(it => it.id !== sel.id);
-        state.selectedId = null;
-        updateItemsUI();
-        renderToolPopup('select');
-      });
+      addPopupBtn('Delete Selected', 'danger', deleteSelectedItem);
     } else if (toolName === 'sketch_circle') {
       popupTitle.textContent = '2D Circle Sketch';
-      hint.textContent = 'Drag on the grid to sketch, or tap Exit Sketching when done.';
+      hint.textContent = 'Drag on the grid to sketch, tap Circle again or Exit Circle to stop.';
       toolPopupBody.appendChild(hint);
       addFieldNumber(`Diameter (${u})`, state.params.circleDiameter, 1, 500, 1, (v) => { state.params.circleDiameter = v; });
       addPopupBtn('Place Circle at Origin', 'primary', () => {
@@ -2643,7 +2681,7 @@
       'ISO-10303-21;',
       'HEADER;',
       `FILE_DESCRIPTION(('DrewCAD Studios 3D Solid Export'),'2;1');`,
-      `FILE_NAME('${partName}.step','2026-12-02T10:02:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
+      `FILE_NAME('${partName}.step','2026-12-02T10:08:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
       `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
       'ENDSEC;',
       'DATA;',
