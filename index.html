@@ -136,6 +136,34 @@
     padding: 0 2px;
   }
 
+  .unit-toggle {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .unit-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .unit-btn.active {
+    background: var(--accent-soft);
+    color: #93c5fd;
+  }
+
   .pill-action {
     display: inline-flex;
     align-items: center;
@@ -199,7 +227,7 @@
     box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
     max-height: calc(100vh - 200px);
     overflow-y: auto;
-    min-width: 158px;
+    min-width: 164px;
   }
 
   .sub-rail.open {
@@ -231,6 +259,18 @@
     border-color: var(--accent);
     color: #93c5fd;
     font-weight: 600;
+  }
+
+  .rail-btn.exit-sketch {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+
+  .rail-btn.exit-sketch:hover {
+    background: rgba(239, 68, 68, 0.24);
   }
 
   .rail-icon {
@@ -386,6 +426,16 @@
   .popup-btn.danger {
     border-color: rgba(239, 68, 68, 0.5);
     color: #fca5a5;
+  }
+
+  .popup-btn.exit-sketch-btn {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fecaca;
+  }
+
+  .popup-btn.exit-sketch-btn:hover {
+    background: rgba(239, 68, 68, 0.28);
   }
 
   .top-right-cluster {
@@ -654,7 +704,10 @@
 
   <div class="top-center-bar">
     <span class="project-title">Untitled</span>
-    <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">1mm</span>
+    <div class="unit-toggle" role="group" aria-label="Dimension Units">
+      <button class="unit-btn active" id="unitMmBtn" type="button" title="Metric (mm)">mm</button>
+      <button class="unit-btn" id="unitInBtn" type="button" title="Imperial (in)">in</button>
+    </div>
     <button class="pill-action" id="importCadBtn" title="Import .STL or .STEP file">Import</button>
     <button class="pill-action" id="clearSceneBtn">Clear</button>
     <button class="pill-action primary" id="openExportModalBtn">Export</button>
@@ -727,7 +780,7 @@
   <div class="bottom-right-status">
     <span id="inputModeBadge" style="color:#93c5fd;">Pencil / Touch</span>
     <span id="statusText">Ready</span>
-    <span id="coordsText">X: 0.0  Y: 0.0  Z: 0.0</span>
+    <span id="coordsText">X: 0.0  Y: 0.0  Z: 0.0 (mm)</span>
   </div>
 
   <div class="modal-backdrop" id="exportModalBackdrop">
@@ -763,6 +816,7 @@
   const MIN_CAM_DIST = 180;
   const MAX_CAM_DIST = 520;
   const DEFAULT_CAM_DIST = 340;
+  const MM_PER_INCH = 25.4;
 
   const canvas = document.getElementById('viewport');
   const ctx = canvas.getContext('2d');
@@ -772,6 +826,7 @@
   const state = {
     category: 'select',
     tool: 'select',
+    unit: 'mm',
     items: [],
     selectedId: null,
     history: [],
@@ -830,6 +885,42 @@
 
   let idSeq = 1;
   const uid = (p) => `${p}_${idSeq++}`;
+
+  const isSketchTool = (t) => typeof t === 'string' && t.startsWith('sketch_');
+
+  function toDisplay(mmVal) {
+    if (!Number.isFinite(mmVal)) return 0;
+    return state.unit === 'in' ? mmVal / MM_PER_INCH : mmVal;
+  }
+
+  function fromDisplay(dispVal) {
+    if (!Number.isFinite(dispVal)) return 0;
+    return state.unit === 'in' ? dispVal * MM_PER_INCH : dispVal;
+  }
+
+  function fmtLen(mmVal, decimals) {
+    const dec = decimals ?? (state.unit === 'in' ? 3 : 1);
+    return `${toDisplay(mmVal).toFixed(dec)} ${state.unit}`;
+  }
+
+  function updateCoordsReadout(groundPt) {
+    const p = groundPt || state.mouseWorld;
+    const dec = state.unit === 'in' ? 2 : 1;
+    document.getElementById('coordsText').textContent =
+      `X: ${toDisplay(p.x).toFixed(dec)}  Y: ${toDisplay(p.y).toFixed(dec)}  Z: ${toDisplay(p.z || 0).toFixed(dec)} (${state.unit})`;
+  }
+
+  function exitSketching() {
+    state.draft = null;
+    state.category = 'select';
+    state.tool = 'select';
+    subRail.classList.remove('open');
+    document.querySelectorAll('#mainRail .rail-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.cat === 'select');
+    });
+    renderToolPopup('select');
+    setStatus('Exited sketching mode');
+  }
 
   function clampCamDist(d) {
     if (!Number.isFinite(d)) return DEFAULT_CAM_DIST;
@@ -940,7 +1031,7 @@
     const wy = Math.max(-250, Math.min(250, -x1 * syaw + y1 * cy));
 
     if (state.snap) {
-      const g = state.gridStep;
+      const g = state.unit === 'in' ? MM_PER_INCH * 0.25 : state.gridStep;
       return { x: Math.round(wx / g) * g, y: Math.round(wy / g) * g, z: 0 };
     }
     return { x: wx, y: wy, z: 0 };
@@ -1468,23 +1559,26 @@
     let worldPos = { x: sel.cx || 0, y: sel.cy || 0, z: 0 };
     let text = '';
     if (sel.kind === 'circle') {
-      text = `Ø ${Number(sel.params.diameter).toFixed(1)} mm`;
+      text = `Ø ${fmtLen(sel.params.diameter)}`;
       worldPos.x += sel.params.diameter * 0.5;
     } else if (sel.kind === 'rect') {
-      text = `${Number(sel.params.width).toFixed(1)} × ${Number(sel.params.height).toFixed(1)} mm`;
+      const dec = state.unit === 'in' ? 3 : 1;
+      text = `${toDisplay(sel.params.width).toFixed(dec)} × ${toDisplay(sel.params.height).toFixed(dec)} ${state.unit}`;
       worldPos.y += sel.params.height * 0.5;
     } else if (sel.kind === 'ellipse') {
-      text = `Rx ${Number(sel.params.rx).toFixed(1)} × Ry ${Number(sel.params.ry).toFixed(1)} mm`;
+      const dec = state.unit === 'in' ? 3 : 1;
+      text = `Rx ${toDisplay(sel.params.rx).toFixed(dec)} × Ry ${toDisplay(sel.params.ry).toFixed(dec)} ${state.unit}`;
       worldPos.x += sel.params.rx;
     } else if (sel.kind === 'line') {
       const len = Math.hypot(sel.x2 - sel.x1, sel.y2 - sel.y1);
-      text = `L ${len.toFixed(1)} mm`;
+      text = `L ${fmtLen(len)}`;
       worldPos = { x: (sel.x1 + sel.x2) * 0.5, y: (sel.y1 + sel.y2) * 0.5, z: 0 };
     } else if (sel.kind === 'poly') {
-      text = `${sel.params.sides} sides · R ${Number(sel.params.radius).toFixed(1)} mm`;
+      text = `${sel.params.sides} sides · R ${fmtLen(sel.params.radius)}`;
       worldPos.x += sel.params.radius;
     } else if (sel.kind === 'slot') {
-      text = `Slot ${Number(sel.params.length).toFixed(1)} × ${Number(sel.params.width).toFixed(1)} mm`;
+      const dec = state.unit === 'in' ? 3 : 1;
+      text = `Slot ${toDisplay(sel.params.length).toFixed(dec)} × ${toDisplay(sel.params.width).toFixed(dec)} ${state.unit}`;
       worldPos.y += sel.params.width * 0.5;
     } else {
       canvasDimTag.style.display = 'none';
@@ -1500,16 +1594,18 @@
   canvasDimTag.addEventListener('click', () => {
     const sel = state.items.find(it => it.id === state.selectedId);
     if (!sel || sel.type !== 'sketch') return;
+    const dec = state.unit === 'in' ? 3 : 1;
     if (sel.kind === 'circle') {
-      const val = parseFloat(prompt('Circle Diameter (mm):', sel.params.diameter));
-      if (!Number.isNaN(val) && val > 0) { saveHistory(); sel.params.diameter = val; renderToolPopup('select'); }
+      const val = parseFloat(prompt(`Circle Diameter (${state.unit}):`, toDisplay(sel.params.diameter).toFixed(dec)));
+      const mmVal = fromDisplay(val);
+      if (!Number.isNaN(mmVal) && mmVal > 0) { saveHistory(); sel.params.diameter = mmVal; renderToolPopup('select'); }
     } else if (sel.kind === 'rect') {
-      const w = parseFloat(prompt('Rectangle Width (mm):', sel.params.width));
-      const h = parseFloat(prompt('Rectangle Height (mm):', sel.params.height));
+      const w = fromDisplay(parseFloat(prompt(`Rectangle Width (${state.unit}):`, toDisplay(sel.params.width).toFixed(dec))));
+      const h = fromDisplay(parseFloat(prompt(`Rectangle Height (${state.unit}):`, toDisplay(sel.params.height).toFixed(dec))));
       if (!Number.isNaN(w) && w > 0 && !Number.isNaN(h) && h > 0) { saveHistory(); sel.params.width = w; sel.params.height = h; renderToolPopup('select'); }
     } else if (sel.kind === 'line') {
       const curLen = Math.hypot(sel.x2 - sel.x1, sel.y2 - sel.y1);
-      const newLen = parseFloat(prompt('Line Length (mm):', curLen.toFixed(1)));
+      const newLen = fromDisplay(parseFloat(prompt(`Line Length (${state.unit}):`, toDisplay(curLen).toFixed(dec))));
       if (!Number.isNaN(newLen) && newLen > 0) {
         saveHistory();
         const ang = Math.atan2(sel.y2 - sel.y1, sel.x2 - sel.x1) || 0;
@@ -1643,6 +1739,7 @@
 
     const groundPt = screenToGroundXY(e.clientX, e.clientY);
     state.mouseWorld = groundPt;
+    updateCoordsReadout(groundPt);
 
     if (e.button === 2 || e.button === 1) {
       state.orbitDrag = { x: e.clientX, y: e.clientY };
@@ -1650,19 +1747,19 @@
     }
 
     if (state.tool === 'sketch_circle') {
-      state.draft = { type: 'sketch', kind: 'circle', cx: groundPt.x, cy: groundPt.y, params: { diameter: 10 }, liveLabel: 'Ø 10.0 mm' };
+      state.draft = { type: 'sketch', kind: 'circle', cx: groundPt.x, cy: groundPt.y, params: { diameter: 10 }, liveLabel: `Ø ${fmtLen(10)}` };
     } else if (state.tool === 'sketch_rect') {
-      state.draft = { type: 'sketch', kind: 'rect', startX: groundPt.x, startY: groundPt.y, cx: groundPt.x, cy: groundPt.y, params: { width: 10, height: 10 }, liveLabel: '10.0 × 10.0 mm' };
+      state.draft = { type: 'sketch', kind: 'rect', startX: groundPt.x, startY: groundPt.y, cx: groundPt.x, cy: groundPt.y, params: { width: 10, height: 10 }, liveLabel: `${fmtLen(10)} × ${fmtLen(10)}` };
     } else if (state.tool === 'sketch_ellipse') {
-      state.draft = { type: 'sketch', kind: 'ellipse', cx: groundPt.x, cy: groundPt.y, params: { rx: 12, ry: 8 }, liveLabel: 'Rx 12.0 × Ry 8.0' };
+      state.draft = { type: 'sketch', kind: 'ellipse', cx: groundPt.x, cy: groundPt.y, params: { rx: 12, ry: 8 }, liveLabel: `Rx ${fmtLen(12)} × Ry ${fmtLen(8)}` };
     } else if (state.tool === 'sketch_line') {
-      state.draft = { type: 'sketch', kind: 'line', x1: groundPt.x, y1: groundPt.y, x2: groundPt.x, y2: groundPt.y, params: {}, liveLabel: '0.0 mm' };
+      state.draft = { type: 'sketch', kind: 'line', x1: groundPt.x, y1: groundPt.y, x2: groundPt.x, y2: groundPt.y, params: {}, liveLabel: fmtLen(0) };
     } else if (state.tool === 'sketch_pencil') {
       state.draft = { type: 'sketch', kind: 'pencil', cx: groundPt.x, cy: groundPt.y, points: [{ x: groundPt.x, y: groundPt.y, z: 0 }], params: {}, liveLabel: 'Freehand' };
     } else if (state.tool === 'sketch_poly') {
       state.draft = { type: 'sketch', kind: 'poly', cx: groundPt.x, cy: groundPt.y, params: { sides: state.params.polySides, radius: 10 }, liveLabel: `${state.params.polySides} sides` };
     } else if (state.tool === 'sketch_slot') {
-      state.draft = { type: 'sketch', kind: 'slot', cx: groundPt.x, cy: groundPt.y, params: { length: 20, width: state.params.slotWidth }, liveLabel: 'Slot 20.0 mm' };
+      state.draft = { type: 'sketch', kind: 'slot', cx: groundPt.x, cy: groundPt.y, params: { length: 20, width: state.params.slotWidth }, liveLabel: `Slot ${fmtLen(20)}` };
     } else {
       const hit = hitTestItem(groundPt);
       if (hit) {
@@ -1709,19 +1806,19 @@
 
     const groundPt = screenToGroundXY(e.clientX, e.clientY);
     state.mouseWorld = groundPt;
-    document.getElementById('coordsText').textContent = `X: ${groundPt.x.toFixed(1)}  Y: ${groundPt.y.toFixed(1)}  Z: 0.0`;
+    updateCoordsReadout(groundPt);
 
     if (!state.draft) return;
     if (state.draft.kind === 'circle') {
       const d = Math.max(4, Math.hypot(groundPt.x - state.draft.cx, groundPt.y - state.draft.cy) * 2);
       state.draft.params.diameter = d;
-      state.draft.liveLabel = `Ø ${d.toFixed(1)} mm`;
+      state.draft.liveLabel = `Ø ${fmtLen(d)}`;
     } else if (state.draft.kind === 'ellipse') {
       const rx = Math.max(4, Math.abs(groundPt.x - state.draft.cx));
       const ry = Math.max(4, Math.abs(groundPt.y - state.draft.cy));
       state.draft.params.rx = rx;
       state.draft.params.ry = ry;
-      state.draft.liveLabel = `Rx ${rx.toFixed(1)} × Ry ${ry.toFixed(1)}`;
+      state.draft.liveLabel = `Rx ${fmtLen(rx)} × Ry ${fmtLen(ry)}`;
     } else if (state.draft.kind === 'rect') {
       const w = Math.max(4, Math.abs(groundPt.x - state.draft.startX));
       const h = Math.max(4, Math.abs(groundPt.y - state.draft.startY));
@@ -1729,12 +1826,12 @@
       state.draft.cy = (state.draft.startY + groundPt.y) * 0.5;
       state.draft.params.width = w;
       state.draft.params.height = h;
-      state.draft.liveLabel = `${w.toFixed(1)} × ${h.toFixed(1)} mm`;
+      state.draft.liveLabel = `${fmtLen(w)} × ${fmtLen(h)}`;
     } else if (state.draft.kind === 'line') {
       state.draft.x2 = groundPt.x;
       state.draft.y2 = groundPt.y;
       const len = Math.hypot(groundPt.x - state.draft.x1, groundPt.y - state.draft.y1);
-      state.draft.liveLabel = `${len.toFixed(1)} mm`;
+      state.draft.liveLabel = fmtLen(len);
     } else if (state.draft.kind === 'pencil') {
       const last = state.draft.points[state.draft.points.length - 1];
       if (Math.hypot(groundPt.x - last.x, groundPt.y - last.y) >= 1.5) {
@@ -1743,11 +1840,11 @@
     } else if (state.draft.kind === 'poly') {
       const r = Math.max(4, Math.hypot(groundPt.x - state.draft.cx, groundPt.y - state.draft.cy));
       state.draft.params.radius = r;
-      state.draft.liveLabel = `${state.draft.params.sides} sides · R ${r.toFixed(1)} mm`;
+      state.draft.liveLabel = `${state.draft.params.sides} sides · R ${fmtLen(r)}`;
     } else if (state.draft.kind === 'slot') {
       const l = Math.max(12, Math.hypot(groundPt.x - state.draft.cx, groundPt.y - state.draft.cy) * 2);
       state.draft.params.length = l;
-      state.draft.liveLabel = `Slot ${l.toFixed(1)} × ${state.draft.params.width.toFixed(1)} mm`;
+      state.draft.liveLabel = `Slot ${fmtLen(l)} × ${fmtLen(state.draft.params.width)}`;
     }
   });
 
@@ -1924,10 +2021,37 @@
     ]
   };
 
+  function populateSubRail(cat, activeTool) {
+    const list = subMenus[cat] || [];
+    subRail.innerHTML = '';
+    if (cat === 'sketch') {
+      const exitBtn = document.createElement('button');
+      exitBtn.type = 'button';
+      exitBtn.className = 'rail-btn exit-sketch';
+      exitBtn.innerHTML = `<span class="rail-icon">✕</span><span>Exit Sketching</span>`;
+      exitBtn.addEventListener('click', exitSketching);
+      subRail.appendChild(exitBtn);
+    }
+    list.forEach((entry) => {
+      const sb = document.createElement('button');
+      sb.type = 'button';
+      sb.className = `rail-btn ${entry.tool === activeTool ? 'active' : ''}`;
+      sb.dataset.tool = entry.tool;
+      sb.innerHTML = `<span class="rail-icon">${entry.icon}</span><span>${entry.label}</span>`;
+      sb.addEventListener('click', () => selectTool(entry.tool));
+      subRail.appendChild(sb);
+    });
+    subRail.classList.add('open');
+  }
+
   function selectTool(toolName) {
     state.tool = toolName;
     state.draft = null;
-    document.querySelectorAll('#subRail .rail-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === toolName));
+    if (state.category === 'sketch') {
+      populateSubRail('sketch', toolName);
+    } else {
+      document.querySelectorAll('#subRail .rail-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === toolName));
+    }
     renderToolPopup(toolName);
   }
 
@@ -1945,17 +2069,9 @@
       }
 
       const list = subMenus[cat] || [];
-      subRail.innerHTML = '';
-      list.forEach((entry, idx) => {
-        const sb = document.createElement('button');
-        sb.className = `rail-btn ${idx === 0 ? 'active' : ''}`;
-        sb.dataset.tool = entry.tool;
-        sb.innerHTML = `<span class="rail-icon">${entry.icon}</span><span>${entry.label}</span>`;
-        sb.addEventListener('click', () => selectTool(entry.tool));
-        subRail.appendChild(sb);
-      });
-      subRail.classList.add('open');
-      if (list.length) selectTool(list[0].tool);
+      const firstTool = list.length ? list[0].tool : 'select';
+      populateSubRail(cat, firstTool);
+      if (list.length) selectTool(firstTool);
     });
   });
 
@@ -1980,7 +2096,40 @@
   });
   window.addEventListener('pointerup', () => { popDrag = null; });
 
-  function addFieldNumber(label, value, min, max, step, onChange) {
+  function addFieldNumber(label, mmValue, minMm, maxMm, stepMm, onChangeMm) {
+    const row = document.createElement('div');
+    row.className = 'field-row';
+    const lbl = document.createElement('label');
+    lbl.textContent = label;
+    const inp = document.createElement('input');
+    inp.type = 'number';
+
+    const dec = state.unit === 'in' ? 3 : 1;
+    const dispMin = Number(toDisplay(minMm).toFixed(dec));
+    const dispMax = Number(toDisplay(maxMm).toFixed(dec));
+    const dispStep = state.unit === 'in'
+      ? Math.max(0.005, Number((stepMm / MM_PER_INCH).toFixed(3)))
+      : stepMm;
+
+    inp.min = String(dispMin);
+    inp.max = String(dispMax);
+    inp.step = String(dispStep);
+    inp.value = String(Number(toDisplay(mmValue).toFixed(dec)));
+
+    inp.addEventListener('change', () => {
+      let dispV = parseFloat(inp.value);
+      if (Number.isNaN(dispV)) dispV = toDisplay(mmValue);
+      dispV = Math.max(dispMin, Math.min(dispMax, dispV));
+      inp.value = String(Number(dispV.toFixed(dec)));
+      const nextMm = Math.max(minMm, Math.min(maxMm, fromDisplay(dispV)));
+      onChangeMm(nextMm);
+    });
+    row.appendChild(lbl);
+    row.appendChild(inp);
+    toolPopupBody.appendChild(row);
+  }
+
+  function addFieldCount(label, value, min, max, step, onChange) {
     const row = document.createElement('div');
     row.className = 'field-row';
     const lbl = document.createElement('label');
@@ -2032,8 +2181,13 @@
   }
 
   function renderToolPopup(toolName) {
+    const u = state.unit;
     popupBadge.textContent = toolName.replace('sketch_', '').toUpperCase();
     toolPopupBody.innerHTML = '';
+
+    if (isSketchTool(toolName)) {
+      addPopupBtn('Exit Sketching', 'exit-sketch-btn', exitSketching);
+    }
 
     const hint = document.createElement('div');
     hint.className = 'popup-hint';
@@ -2050,42 +2204,42 @@
       toolPopupBody.appendChild(hint);
 
       if (sel.type === 'sketch' && sel.kind === 'circle') {
-        addFieldNumber('Diameter (mm)', sel.params.diameter, 1, 500, 1, (v) => { saveHistory(); sel.params.diameter = v; });
+        addFieldNumber(`Diameter (${u})`, sel.params.diameter, 1, 500, 1, (v) => { saveHistory(); sel.params.diameter = v; });
       } else if (sel.type === 'sketch' && sel.kind === 'rect') {
-        addFieldNumber('Width (mm)', sel.params.width, 1, 500, 1, (v) => { saveHistory(); sel.params.width = v; });
-        addFieldNumber('Height (mm)', sel.params.height, 1, 500, 1, (v) => { saveHistory(); sel.params.height = v; });
+        addFieldNumber(`Width (${u})`, sel.params.width, 1, 500, 1, (v) => { saveHistory(); sel.params.width = v; });
+        addFieldNumber(`Height (${u})`, sel.params.height, 1, 500, 1, (v) => { saveHistory(); sel.params.height = v; });
       } else if (sel.type === 'sketch' && sel.kind === 'ellipse') {
-        addFieldNumber('Radius X (mm)', sel.params.rx, 1, 500, 1, (v) => { saveHistory(); sel.params.rx = v; });
-        addFieldNumber('Radius Y (mm)', sel.params.ry, 1, 500, 1, (v) => { saveHistory(); sel.params.ry = v; });
+        addFieldNumber(`Radius X (${u})`, sel.params.rx, 1, 500, 1, (v) => { saveHistory(); sel.params.rx = v; });
+        addFieldNumber(`Radius Y (${u})`, sel.params.ry, 1, 500, 1, (v) => { saveHistory(); sel.params.ry = v; });
       } else if (sel.type === 'sketch' && sel.kind === 'poly') {
-        addFieldNumber('Sides', sel.params.sides, 3, 24, 1, (v) => { saveHistory(); sel.params.sides = Math.round(v); });
-        addFieldNumber('Radius (mm)', sel.params.radius, 1, 500, 1, (v) => { saveHistory(); sel.params.radius = v; });
+        addFieldCount('Sides', sel.params.sides, 3, 24, 1, (v) => { saveHistory(); sel.params.sides = Math.round(v); });
+        addFieldNumber(`Radius (${u})`, sel.params.radius, 1, 500, 1, (v) => { saveHistory(); sel.params.radius = v; });
       } else if (sel.type === 'sketch' && sel.kind === 'slot') {
-        addFieldNumber('Length (mm)', sel.params.length, 4, 500, 1, (v) => { saveHistory(); sel.params.length = v; });
-        addFieldNumber('Width (mm)', sel.params.width, 2, 200, 1, (v) => { saveHistory(); sel.params.width = v; });
+        addFieldNumber(`Length (${u})`, sel.params.length, 4, 500, 1, (v) => { saveHistory(); sel.params.length = v; });
+        addFieldNumber(`Width (${u})`, sel.params.width, 2, 200, 1, (v) => { saveHistory(); sel.params.width = v; });
       } else if (sel.type === 'extrude') {
-        addFieldNumber('Extrude H (mm)', sel.height, 1, 500, 1, (v) => { saveHistory(); sel.height = v; });
+        addFieldNumber(`Extrude H (${u})`, sel.height, 1, 500, 1, (v) => { saveHistory(); sel.height = v; });
       } else if (sel.type === 'primitive') {
-        addFieldNumber('Radius (mm)', sel.radius, 1, 500, 1, (v) => { saveHistory(); sel.radius = v; });
-        addFieldNumber('Height (mm)', sel.height, 1, 500, 1, (v) => { saveHistory(); sel.height = v; });
+        addFieldNumber(`Radius (${u})`, sel.radius, 1, 500, 1, (v) => { saveHistory(); sel.radius = v; });
+        addFieldNumber(`Height (${u})`, sel.height, 1, 500, 1, (v) => { saveHistory(); sel.height = v; });
       } else if (sel.type === 'knurl') {
         addFieldSelect('Relief (+/-)', sel.relief, ['Positive (+) Raised', 'Negative (-) Recessed'], (v) => { saveHistory(); sel.relief = v; });
         addFieldSelect('Pattern', sel.pattern, ['Diamond', 'Straight', 'Helical'], (v) => { saveHistory(); sel.pattern = v; });
-        addFieldNumber('Outer Ø (mm)', sel.diameter, 4, 400, 1, (v) => { saveHistory(); sel.diameter = v; });
-        addFieldNumber('Height (mm)', sel.height, 2, 400, 1, (v) => { saveHistory(); sel.height = v; });
-        addFieldNumber('Pitch (mm)', sel.pitch, 1.2, 20, 0.25, (v) => { saveHistory(); sel.pitch = v; });
-        addFieldNumber('Depth (mm)', sel.depth, 0.2, 6, 0.2, (v) => { saveHistory(); sel.depth = v; });
-        addFieldNumber('Shoulder (mm)', sel.shoulder ?? 2.0, 0, 20, 0.5, (v) => { saveHistory(); sel.shoulder = v; });
+        addFieldNumber(`Outer Ø (${u})`, sel.diameter, 4, 400, 1, (v) => { saveHistory(); sel.diameter = v; });
+        addFieldNumber(`Height (${u})`, sel.height, 2, 400, 1, (v) => { saveHistory(); sel.height = v; });
+        addFieldNumber(`Pitch (${u})`, sel.pitch, 1.2, 20, 0.25, (v) => { saveHistory(); sel.pitch = v; });
+        addFieldNumber(`Depth (${u})`, sel.depth, 0.2, 6, 0.2, (v) => { saveHistory(); sel.depth = v; });
+        addFieldNumber(`Shoulder (${u})`, sel.shoulder ?? 2.0, 0, 20, 0.5, (v) => { saveHistory(); sel.shoulder = v; });
       } else if (sel.type === 'thread') {
         addFieldSelect('Standard', sel.standard, ['ISO Metric (M)', 'UNC', 'UNF', 'Acme', 'Buttress', 'Square', 'NPT'], (v) => { saveHistory(); sel.standard = v; });
         addFieldSelect('Hand', sel.hand, ['Right-Hand', 'Left-Hand'], (v) => { saveHistory(); sel.hand = v; });
         addFieldSelect('Type', sel.threadType, ['External', 'Internal'], (v) => { saveHistory(); sel.threadType = v; });
-        addFieldNumber('Starts', sel.starts, 1, 4, 1, (v) => { saveHistory(); sel.starts = Math.round(v); });
-        addFieldNumber('Major Ø (mm)', sel.majorDia, 2, 400, 1, (v) => { saveHistory(); sel.majorDia = v; });
-        addFieldNumber('Pitch (mm)', sel.pitch, 0.5, 40, 0.5, (v) => { saveHistory(); sel.pitch = v; });
-        addFieldNumber('Length (mm)', sel.length, 2, 400, 1, (v) => { saveHistory(); sel.length = v; });
-        addFieldNumber('Depth (mm)', sel.depth, 0.2, 15, 0.2, (v) => { saveHistory(); sel.depth = v; });
-        addFieldNumber('Chamfer (mm)', sel.chamfer ?? 1.5, 0, 10, 0.5, (v) => { saveHistory(); sel.chamfer = v; });
+        addFieldCount('Starts', sel.starts, 1, 4, 1, (v) => { saveHistory(); sel.starts = Math.round(v); });
+        addFieldNumber(`Major Ø (${u})`, sel.majorDia, 2, 400, 1, (v) => { saveHistory(); sel.majorDia = v; });
+        addFieldNumber(`Pitch (${u})`, sel.pitch, 0.5, 40, 0.5, (v) => { saveHistory(); sel.pitch = v; });
+        addFieldNumber(`Length (${u})`, sel.length, 2, 400, 1, (v) => { saveHistory(); sel.length = v; });
+        addFieldNumber(`Depth (${u})`, sel.depth, 0.2, 15, 0.2, (v) => { saveHistory(); sel.depth = v; });
+        addFieldNumber(`Chamfer (${u})`, sel.chamfer ?? 1.5, 0, 10, 0.5, (v) => { saveHistory(); sel.chamfer = v; });
       }
 
       addPopupBtn('Delete Selected Item', 'danger', () => {
@@ -2097,9 +2251,9 @@
       });
     } else if (toolName === 'sketch_circle') {
       popupTitle.textContent = '2D Circle Sketch';
-      hint.textContent = 'Drag on the XY grid with Apple Pencil / mouse, or place an exact circle.';
+      hint.textContent = 'Drag on the grid to sketch, or tap Exit Sketching when done.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Diameter (mm)', state.params.circleDiameter, 1, 500, 1, (v) => { state.params.circleDiameter = v; });
+      addFieldNumber(`Diameter (${u})`, state.params.circleDiameter, 1, 500, 1, (v) => { state.params.circleDiameter = v; });
       addPopupBtn('Place Circle at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'circle', name: 'Sketch CIRCLE', cx: 0, cy: 0, params: { diameter: state.params.circleDiameter } };
@@ -2111,8 +2265,8 @@
       popupTitle.textContent = '2D Rectangle Sketch';
       hint.textContent = 'Drag diagonally on the grid, or enter Width & Height.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Width (mm)', state.params.rectWidth, 1, 500, 1, (v) => { state.params.rectWidth = v; });
-      addFieldNumber('Height (mm)', state.params.rectHeight, 1, 500, 1, (v) => { state.params.rectHeight = v; });
+      addFieldNumber(`Width (${u})`, state.params.rectWidth, 1, 500, 1, (v) => { state.params.rectWidth = v; });
+      addFieldNumber(`Height (${u})`, state.params.rectHeight, 1, 500, 1, (v) => { state.params.rectHeight = v; });
       addPopupBtn('Place Rectangle at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'rect', name: 'Sketch RECT', cx: 0, cy: 0, params: { width: state.params.rectWidth, height: state.params.rectHeight } };
@@ -2124,8 +2278,8 @@
       popupTitle.textContent = '2D Ellipse Sketch';
       hint.textContent = 'Drag on the grid or place an exact ellipse.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Radius X (mm)', state.params.ellipseRx, 1, 500, 1, (v) => { state.params.ellipseRx = v; });
-      addFieldNumber('Radius Y (mm)', state.params.ellipseRy, 1, 500, 1, (v) => { state.params.ellipseRy = v; });
+      addFieldNumber(`Radius X (${u})`, state.params.ellipseRx, 1, 500, 1, (v) => { state.params.ellipseRx = v; });
+      addFieldNumber(`Radius Y (${u})`, state.params.ellipseRy, 1, 500, 1, (v) => { state.params.ellipseRy = v; });
       addPopupBtn('Place Ellipse at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'ellipse', name: 'Sketch ELLIPSE', cx: 0, cy: 0, params: { rx: state.params.ellipseRx, ry: state.params.ellipseRy } };
@@ -2137,7 +2291,7 @@
       popupTitle.textContent = '2D Line Segment';
       hint.textContent = 'Drag start to end on the grid, or place at origin.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Length (mm)', state.params.lineLength, 1, 500, 1, (v) => { state.params.lineLength = v; });
+      addFieldNumber(`Length (${u})`, state.params.lineLength, 1, 500, 1, (v) => { state.params.lineLength = v; });
       addPopupBtn('Place Line at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'line', name: 'Sketch LINE', x1: -state.params.lineLength * 0.5, y1: 0, x2: state.params.lineLength * 0.5, y2: 0, params: {} };
@@ -2153,8 +2307,8 @@
       popupTitle.textContent = '2D Regular Polygon';
       hint.textContent = 'Set sides and radius, then drag or place at origin.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Sides', state.params.polySides, 3, 24, 1, (v) => { state.params.polySides = Math.round(v); });
-      addFieldNumber('Radius (mm)', state.params.polyRadius, 1, 500, 1, (v) => { state.params.polyRadius = v; });
+      addFieldCount('Sides', state.params.polySides, 3, 24, 1, (v) => { state.params.polySides = Math.round(v); });
+      addFieldNumber(`Radius (${u})`, state.params.polyRadius, 1, 500, 1, (v) => { state.params.polyRadius = v; });
       addPopupBtn('Place Polygon at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'poly', name: 'Sketch POLYGON', cx: 0, cy: 0, params: { sides: state.params.polySides, radius: state.params.polyRadius } };
@@ -2166,8 +2320,8 @@
       popupTitle.textContent = '2D Slot / Keyway';
       hint.textContent = 'Set slot length & width, then drag or place at origin.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Length (mm)', state.params.slotLength, 4, 500, 1, (v) => { state.params.slotLength = v; });
-      addFieldNumber('Width (mm)', state.params.slotWidth, 2, 200, 1, (v) => { state.params.slotWidth = v; });
+      addFieldNumber(`Length (${u})`, state.params.slotLength, 4, 500, 1, (v) => { state.params.slotLength = v; });
+      addFieldNumber(`Width (${u})`, state.params.slotWidth, 2, 200, 1, (v) => { state.params.slotWidth = v; });
       addPopupBtn('Place Slot at Origin', 'primary', () => {
         saveHistory();
         const it = { id: uid('sketch'), type: 'sketch', kind: 'slot', name: 'Sketch SLOT', cx: 0, cy: 0, params: { length: state.params.slotLength, width: state.params.slotWidth } };
@@ -2179,7 +2333,7 @@
       popupTitle.textContent = 'Extrude 2D Sketch';
       hint.textContent = 'Extrude a selected 2D sketch (Circle, Rectangle, Polygon, Slot) into a 3D solid.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Extrude Height (mm)', state.params.extrudeHeight, 1, 500, 1, (v) => { state.params.extrudeHeight = v; });
+      addFieldNumber(`Extrude H (${u})`, state.params.extrudeHeight, 1, 500, 1, (v) => { state.params.extrudeHeight = v; });
       addPopupBtn('Extrude Selected Sketch', 'primary', () => {
         const sketch = state.items.find(it => it.id === state.selectedId && it.type === 'sketch')
           || [...state.items].reverse().find(it => it.type === 'sketch');
@@ -2192,15 +2346,15 @@
         state.items.push(ext);
         state.selectedId = ext.id;
         updateItemsUI();
-        setStatus(`Extruded ${sketch.name} to ${state.params.extrudeHeight} mm`);
+        setStatus(`Extruded ${sketch.name} to ${fmtLen(state.params.extrudeHeight)}`);
       });
     } else if (toolName === 'solid_prim') {
       popupTitle.textContent = '3D Primitives';
       hint.textContent = 'Create a Cylinder, Box, or Cone solid directly on the grid.';
       toolPopupBody.appendChild(hint);
       addFieldSelect('Shape', state.params.primType, ['cylinder', 'box', 'cone'], (v) => { state.params.primType = v; });
-      addFieldNumber('Radius (mm)', state.params.primRadius, 2, 400, 1, (v) => { state.params.primRadius = v; });
-      addFieldNumber('Height (mm)', state.params.primHeight, 2, 400, 1, (v) => { state.params.primHeight = v; });
+      addFieldNumber(`Radius (${u})`, state.params.primRadius, 2, 400, 1, (v) => { state.params.primRadius = v; });
+      addFieldNumber(`Height (${u})`, state.params.primHeight, 2, 400, 1, (v) => { state.params.primHeight = v; });
       addPopupBtn('Create 3D Solid', 'primary', () => {
         saveHistory();
         const prim = {
@@ -2219,11 +2373,11 @@
       toolPopupBody.appendChild(hint);
       addFieldSelect('Relief (+/-)', state.params.knurlRelief, ['Positive (+) Raised', 'Negative (-) Recessed'], (v) => { state.params.knurlRelief = v; });
       addFieldSelect('Pattern', state.params.knurlPattern, ['Diamond', 'Straight', 'Helical'], (v) => { state.params.knurlPattern = v; });
-      addFieldNumber('Outer Ø (mm)', state.params.knurlDiameter, 6, 400, 1, (v) => { state.params.knurlDiameter = v; });
-      addFieldNumber('Height (mm)', state.params.knurlHeight, 4, 400, 1, (v) => { state.params.knurlHeight = v; });
-      addFieldNumber('Pitch (mm)', state.params.knurlPitch, 1.2, 20, 0.25, (v) => { state.params.knurlPitch = v; });
-      addFieldNumber('Depth (mm)', state.params.knurlDepth, 0.2, 6, 0.2, (v) => { state.params.knurlDepth = v; });
-      addFieldNumber('Shoulder (mm)', state.params.knurlShoulder, 0, 20, 0.5, (v) => { state.params.knurlShoulder = v; });
+      addFieldNumber(`Outer Ø (${u})`, state.params.knurlDiameter, 6, 400, 1, (v) => { state.params.knurlDiameter = v; });
+      addFieldNumber(`Height (${u})`, state.params.knurlHeight, 4, 400, 1, (v) => { state.params.knurlHeight = v; });
+      addFieldNumber(`Pitch (${u})`, state.params.knurlPitch, 1.2, 20, 0.25, (v) => { state.params.knurlPitch = v; });
+      addFieldNumber(`Depth (${u})`, state.params.knurlDepth, 0.2, 6, 0.2, (v) => { state.params.knurlDepth = v; });
+      addFieldNumber(`Shoulder (${u})`, state.params.knurlShoulder, 0, 20, 0.5, (v) => { state.params.knurlShoulder = v; });
 
       addPopupBtn('Apply to Selected Cylinder', 'success', () => {
         const target = state.items.find(it => it.id === state.selectedId && it.type !== 'sketch')
@@ -2249,7 +2403,7 @@
         };
         state.selectedId = target.id;
         updateItemsUI();
-        setStatus(`Applied ${state.params.knurlPattern} knurl (${dia}×${h}mm)`);
+        setStatus(`Applied ${state.params.knurlPattern} knurl`);
       });
 
       addPopupBtn('Create New Knurled Body', 'primary', () => {
@@ -2279,12 +2433,12 @@
       addFieldSelect('Standard', state.params.threadStandard, ['ISO Metric (M)', 'UNC', 'UNF', 'Acme', 'Buttress', 'Square', 'NPT'], (v) => { state.params.threadStandard = v; });
       addFieldSelect('Handedness', state.params.threadHand, ['Right-Hand', 'Left-Hand'], (v) => { state.params.threadHand = v; });
       addFieldSelect('Thread Type', state.params.threadType, ['External', 'Internal'], (v) => { state.params.threadType = v; });
-      addFieldNumber('Starts', state.params.threadStarts, 1, 4, 1, (v) => { state.params.threadStarts = Math.round(v); });
-      addFieldNumber('Major Ø (mm)', state.params.threadMajorDia, 3, 400, 1, (v) => { state.params.threadMajorDia = v; });
-      addFieldNumber('Pitch (mm)', state.params.threadPitch, 0.5, 40, 0.5, (v) => { state.params.threadPitch = v; });
-      addFieldNumber('Length (mm)', state.params.threadLength, 4, 400, 1, (v) => { state.params.threadLength = v; });
-      addFieldNumber('Depth (mm)', state.params.threadDepth, 0.2, 15, 0.2, (v) => { state.params.threadDepth = v; });
-      addFieldNumber('Chamfer (mm)', state.params.threadChamfer, 0, 10, 0.5, (v) => { state.params.threadChamfer = v; });
+      addFieldCount('Starts', state.params.threadStarts, 1, 4, 1, (v) => { state.params.threadStarts = Math.round(v); });
+      addFieldNumber(`Major Ø (${u})`, state.params.threadMajorDia, 3, 400, 1, (v) => { state.params.threadMajorDia = v; });
+      addFieldNumber(`Pitch (${u})`, state.params.threadPitch, 0.5, 40, 0.5, (v) => { state.params.threadPitch = v; });
+      addFieldNumber(`Length (${u})`, state.params.threadLength, 4, 400, 1, (v) => { state.params.threadLength = v; });
+      addFieldNumber(`Depth (${u})`, state.params.threadDepth, 0.2, 15, 0.2, (v) => { state.params.threadDepth = v; });
+      addFieldNumber(`Chamfer (${u})`, state.params.threadChamfer, 0, 10, 0.5, (v) => { state.params.threadChamfer = v; });
 
       addPopupBtn('Apply Thread to Selected Solid', 'success', () => {
         const target = state.items.find(it => it.id === state.selectedId && it.type !== 'sketch')
@@ -2299,7 +2453,7 @@
         const idx = state.items.findIndex(it => it.id === target.id);
         state.items[idx] = {
           id: target.id, type: 'thread',
-          name: `Thread ${state.params.threadStandard} Ø${dia}×P${state.params.threadPitch}`,
+          name: `Thread ${state.params.threadStandard} Ø${Number(toDisplay(dia).toFixed(2))}${u}`,
           cx: target.cx || 0, cy: target.cy || 0,
           standard: state.params.threadStandard,
           hand: state.params.threadHand,
@@ -2322,7 +2476,7 @@
         const cx = originSolid ? Math.round((state.params.threadMajorDia + 18) / 10) * 10 : 0;
         const th = {
           id: uid('thread'), type: 'thread',
-          name: `Thread ${state.params.threadStandard} Ø${state.params.threadMajorDia}×P${state.params.threadPitch}`,
+          name: `Thread ${state.params.threadStandard} Ø${Number(toDisplay(state.params.threadMajorDia).toFixed(2))}${u}`,
           cx, cy: 0,
           standard: state.params.threadStandard,
           hand: state.params.threadHand,
@@ -2343,13 +2497,13 @@
       popupTitle.textContent = 'Fillet / Chamfer';
       hint.textContent = 'Apply a corner radius or bevel to the selected item.';
       toolPopupBody.appendChild(hint);
-      addFieldNumber('Radius (mm)', state.params.filletRadius, 0.5, 50, 0.5, (v) => { state.params.filletRadius = v; });
+      addFieldNumber(`Radius (${u})`, state.params.filletRadius, 0.5, 50, 0.5, (v) => { state.params.filletRadius = v; });
       addPopupBtn('Apply Edge Fillet', 'primary', () => {
         const sel = state.items.find(it => it.id === state.selectedId);
         if (!sel) return setStatus('Select an item first');
         saveHistory();
         sel.fillet = state.params.filletRadius;
-        setStatus(`Applied ${state.params.filletRadius} mm fillet`);
+        setStatus(`Applied ${fmtLen(state.params.filletRadius)} fillet`);
       });
     } else if (toolName === 'display_mode') {
       popupTitle.textContent = 'Display Modes';
@@ -2363,6 +2517,23 @@
 
     toolPopup.classList.add('open');
   }
+
+  const unitMmBtn = document.getElementById('unitMmBtn');
+  const unitInBtn = document.getElementById('unitInBtn');
+
+  function setUnit(nextUnit) {
+    if (nextUnit !== 'mm' && nextUnit !== 'in') return;
+    state.unit = nextUnit;
+    unitMmBtn.classList.toggle('active', nextUnit === 'mm');
+    unitInBtn.classList.toggle('active', nextUnit === 'in');
+    updateCoordsReadout();
+    updateCanvasDimTag();
+    renderToolPopup(state.tool);
+    setStatus(`Units: ${nextUnit === 'in' ? 'Imperial (in)' : 'Metric (mm)'}`);
+  }
+
+  unitMmBtn.addEventListener('click', () => setUnit('mm'));
+  unitInBtn.addEventListener('click', () => setUnit('in'));
 
   const itemsDrawer = document.getElementById('itemsDrawer');
   document.getElementById('toggleItemsBtn').addEventListener('click', () => itemsDrawer.classList.toggle('open'));
@@ -2472,7 +2643,7 @@
       'ISO-10303-21;',
       'HEADER;',
       `FILE_DESCRIPTION(('DrewCAD Studios 3D Solid Export'),'2;1');`,
-      `FILE_NAME('${partName}.step','2026-12-01T16:57:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
+      `FILE_NAME('${partName}.step','2026-12-02T10:02:00',('DrewCAD User'),('DrewCAD Studios'),'DrewCAD 3D','DrewCAD 3D','');`,
       `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
       'ENDSEC;',
       'DATA;',
@@ -2548,6 +2719,7 @@
     exportBackdrop.classList.remove('open');
   });
 
+  updateCoordsReadout();
   updateItemsUI();
   renderToolPopup('select');
   requestAnimationFrame(renderScene);
